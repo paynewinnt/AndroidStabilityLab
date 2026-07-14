@@ -235,7 +235,46 @@ class WebQuickAdbTest(unittest.TestCase):
         self.assertIn("ADB 执行结果 - Kernel Uptime", html)
         self.assertIn("uptime output", html)
         self.assertIn("data-task-modal-close='1'", html)
+        self.assertIn("quick-adb-result-summary", html)
+        self.assertIn("quick-adb-result-command", html)
+        self.assertIn("quick-adb-output-primary", html)
+        self.assertIn("quick-adb-result-technical", html)
+        self.assertIn("技术明细", html)
+        self.assertNotIn("<h3>stderr</h3>", html)
+        self.assertIn(
+            ".quick-adb-result-modal .task-modal-dialog{width:min(1360px,96vw);height:auto;max-height:90vh}",
+            html,
+        )
+        self.assertIn(".quick-adb-package-panel{grid-row:2;align-self:start}", html)
         self.assertNotIn("<h2>执行结果</h2>", html)
+
+    def test_quick_adb_result_modal_renders_non_empty_stderr(self) -> None:
+        app = WebPortalApplication(web_portal_helpers.bundle())
+
+        def fake_run(self, command, *, timeout_seconds=None, timeout=None):
+            del self, command, timeout_seconds, timeout
+            return CommandResult(
+                returncode=1,
+                stdout="",
+                stderr="permission denied",
+            )
+
+        with patch("stability.infrastructure.command_runner.SubprocessCommandRunner.run", new=fake_run):
+            status, content_type, body = app.handle_request(
+                "/quick-adb/actions/execute",
+                method="POST",
+                body=urlencode({"command_id": "kernel_uptime"}).encode("utf-8"),
+                content_type="application/x-www-form-urlencoded",
+                headers={"X-ASL-Actor": "tester"},
+            )
+
+        html = body.decode("utf-8")
+        self.assertEqual(status, 200)
+        self.assertIn("text/html", content_type)
+        self.assertIn("quick-adb-output-grid has-stderr", html)
+        self.assertIn("<h3>stderr</h3>", html)
+        self.assertIn("permission denied", html)
+        self.assertIn("quick-adb-output-panel is-danger", html)
 
     def test_quick_adb_html_execute_preserves_selected_devices(self) -> None:
         app = WebPortalApplication(web_portal_helpers.bundle())

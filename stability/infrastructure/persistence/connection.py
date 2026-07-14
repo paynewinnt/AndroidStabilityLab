@@ -9,7 +9,7 @@ import threading
 import time
 from contextlib import contextmanager
 from queue import Empty, Queue
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Iterator, Optional, Tuple
 
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
@@ -223,6 +223,7 @@ class DatabaseConnectionManager:
         )
 
     def test_connection(self) -> Tuple[bool, str]:
+        test_engine: Engine | None = None
         try:
             if self._is_mysql() and not PYMYSQL_AVAILABLE:
                 return False, "未安装 PyMySQL，无法连接 MySQL"
@@ -236,7 +237,6 @@ class DatabaseConnectionManager:
             test_engine = create_engine(self.get_connection_string(), **engine_kwargs)
             with test_engine.connect() as conn:
                 conn.execute(text("SELECT 1")).fetchone()
-            test_engine.dispose()
             return True, "连接成功"
         except OperationalError as exc:
             if self._is_sqlite():
@@ -250,6 +250,9 @@ class DatabaseConnectionManager:
             return False, f"数据库连接错误: {str(exc)}"
         except Exception as exc:
             return False, f"连接测试失败: {str(exc)}"
+        finally:
+            if test_engine is not None:
+                test_engine.dispose()
 
     def create_database_if_not_exists(self) -> bool:
         try:
@@ -327,7 +330,6 @@ class DatabaseConnectionManager:
 
             self.create_tables()
             self.connection_pool = OptimizedConnectionPool(self, max_size=20)
-            self.connection_pool._initialize_pool()
             self.start_batch_processing()
             logger.info("数据库连接成功")
             return True
@@ -354,6 +356,7 @@ class DatabaseConnectionManager:
         try:
             self.stop_batch_processing()
             if self.connection_pool:
+                self.flush_pending_batch_queue()
                 self.connection_pool.close_all()
                 self.connection_pool = None
             if self.engine:
@@ -467,7 +470,7 @@ class DatabaseConnectionManager:
         logger.info("数据表创建/更新完成")
 
     @contextmanager
-    def get_session(self) -> Session:
+    def get_session(self) -> Iterator[Session]:
         if not self.SessionLocal:
             raise RuntimeError("数据库未连接，请先调用 connect() 方法")
         session = self.SessionLocal()

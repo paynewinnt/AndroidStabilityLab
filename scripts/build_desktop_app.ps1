@@ -21,8 +21,18 @@ try {
         throw "PyInstaller is not installed. Run: pip install -r requirements-desktop.txt"
     }
 
+    if (-not $env:ASL_PLATFORM_TOOLS_DIR) {
+        $AdbCommand = Get-Command adb -ErrorAction SilentlyContinue
+        if ($AdbCommand) {
+            $env:ASL_PLATFORM_TOOLS_DIR = Split-Path -Parent $AdbCommand.Source
+        }
+    }
+
     if ($env:ASL_PLATFORM_TOOLS_DIR) {
         Write-Host "Bundling Android platform-tools from: $env:ASL_PLATFORM_TOOLS_DIR"
+    }
+    else {
+        Write-Warning "adb was not found; the desktop bundle will require adb from a runtime SDK or PATH."
     }
 
     & $PythonBin -m PyInstaller --noconfirm "packaging\pyinstaller\AndroidStabilityLab.spec"

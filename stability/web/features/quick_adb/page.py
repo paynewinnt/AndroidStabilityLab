@@ -489,6 +489,47 @@ class QuickAdbPageMixin:
         stderr = str(execution.get("stderr", "") or "")
         output_path = str(command.get("output_path", "") or "")
         executions = list(result.get("executions", []) or [])
+        full_command = shlex.join(
+            [str(item) for item in list(command.get("full_command", []) or [])]
+        )
+        execution_count = len(executions) or 1
+        returncode = execution.get("returncode")
+        execution_devices = {
+            str(
+                dict(dict(item or {}).get("command", {}) or {}).get(
+                    "device_id", ""
+                )
+                or "adb-default"
+            )
+            for item in executions
+        }
+        configured_devices = {
+            str(item).strip()
+            for item in list(command.get("device_ids", []) or [])
+            if str(item).strip()
+        }
+        device_count = len(execution_devices or configured_devices) or 1
+        summary_items = [
+            (
+                "状态",
+                "成功" if execution.get("ok") else "失败",
+                " is-ok" if execution.get("ok") else " is-danger",
+            ),
+            ("执行", f"{execution_count} 次", ""),
+            ("设备", f"{device_count} 台", ""),
+            (
+                "Return code",
+                "n/a" if returncode is None else str(returncode),
+                "",
+            ),
+            ("耗时", f"{command.get('duration_ms', 0)}ms", ""),
+            ("stdout", self._quick_adb_size_label(len(stdout)), ""),
+            ("stderr", self._quick_adb_size_label(len(stderr)), ""),
+        ]
+        summary_html = "".join(
+            f"<div class='quick-adb-result-metric{tone}'><small>{escape(label)}</small><strong>{escape(value)}</strong></div>"
+            for label, value, tone in summary_items
+        )
         payload = {
             "command": command,
             "result": {
@@ -497,17 +538,31 @@ class QuickAdbPageMixin:
                 "timed_out": bool(execution.get("timed_out", False)),
                 "stdout_size": len(stdout),
                 "stderr_size": len(stderr),
-                "execution_count": len(executions) or 1,
+                "execution_count": execution_count,
                 "package_count": len(set(command.get("package_names", []) or [])),
             },
         }
         execution_cards = ""
         if executions:
             execution_cards = (
-                "<article class='card stack'><h3>设备执行明细</h3><div class='quick-adb-execution-list'>"
+                "<section class='quick-adb-result-section'>"
+                "<div class='quick-adb-result-section-head'><h3>设备执行明细</h3>"
+                f"<span>{len(executions)} 条执行</span></div>"
+                "<div class='quick-adb-execution-list'>"
                 + "".join(self._quick_adb_execution_row(item) for item in executions)
-                + "</div></article>"
+                + "</div></section>"
             )
+        stderr_panel = ""
+        if stderr:
+            stderr_panel = (
+                "<section class='quick-adb-output-panel is-danger'>"
+                "<div class='quick-adb-output-head'><h3>stderr</h3>"
+                f"<span>{escape(self._quick_adb_size_label(len(stderr)))}</span></div>"
+                "<pre class='mono quick-adb-output-pre'>"
+                + escape(stderr)
+                + "</pre></section>"
+            )
+        output_grid_class = " has-stderr" if stderr else ""
         return (
             self._notice(
                 "执行成功。" if execution.get("ok") else "至少一个设备执行失败或超时，查看 stderr/returncode。",
@@ -518,21 +573,38 @@ class QuickAdbPageMixin:
                 if output_path
                 else ""
             )
-            + "<div class='cards quick-adb-result-grid'>"
-            "<article class='card stack'><h3>命令</h3><pre class='mono'>"
-            + escape(shlex.join([str(item) for item in list(command.get("full_command", []) or [])]))
-            + "</pre><pre class='mono'>"
-            + escape(json.dumps(payload, ensure_ascii=False, indent=2))
-            + "</pre></article>"
-            + execution_cards
-            + "<article class='card stack'><h3>stdout</h3><pre class='mono compact-pre'>"
-            + escape(stdout or "(empty)")
-            + "</pre></article>"
-            + "<article class='card stack'><h3>stderr</h3><pre class='mono compact-pre'>"
-            + escape(stderr or "(empty)")
-            + "</pre></article>"
+            + "<div class='quick-adb-result-grid quick-adb-result-shell'>"
+            "<div class='quick-adb-result-summary'>"
+            + summary_html
             + "</div>"
+            "<div class='quick-adb-result-command'><strong>命令</strong><code class='mono'>"
+            + escape(full_command or "n/a")
+            + "</code></div>"
+            + execution_cards
+            + f"<div class='quick-adb-output-grid{output_grid_class}'>"
+            "<section class='quick-adb-output-panel quick-adb-output-primary'>"
+            "<div class='quick-adb-output-head'><h3>stdout</h3>"
+            f"<span>{escape(self._quick_adb_size_label(len(stdout)))}</span></div>"
+            "<pre class='mono quick-adb-output-pre'>"
+            + escape(stdout or "(empty)")
+            + "</pre></section>"
+            + stderr_panel
+            + "</div>"
+            "<details class='quick-adb-result-technical'>"
+            "<summary><strong>技术明细</strong><span>命令定义与执行计数</span></summary>"
+            "<pre class='mono compact-pre'>"
+            + escape(json.dumps(payload, ensure_ascii=False, indent=2))
+            + "</pre></details>"
+            "</div>"
         )
+
+    @staticmethod
+    def _quick_adb_size_label(size: int) -> str:
+        if size >= 1024 * 1024:
+            return f"{size / (1024 * 1024):.1f} MB"
+        if size >= 1024:
+            return f"{size / 1024:.1f} KB"
+        return f"{size} B"
 
     def _quick_adb_result_modal(self, result: dict[str, Any]) -> str:
         if not result:
@@ -561,12 +633,13 @@ class QuickAdbPageMixin:
         device_id = str(command.get("device_id", "") or "adb-default")
         package_name = str(command.get("package_name", "") or "")
         ok = bool(result.get("ok", False))
+        returncode = result.get("returncode")
         title = device_id if not package_name else f"{device_id} / {package_name}"
         return (
             "<div class='quick-adb-execution-row'>"
             f"<strong>{escape(title)}</strong>"
             f"<span class='pill'>{'ok' if ok else 'failed'}</span>"
-            f"<span class='meta'>returncode={escape(str(result.get('returncode')))} "
+            f"<span class='meta'>returncode={escape('n/a' if returncode is None else str(returncode))} "
             f"timeout={escape(str(bool(result.get('timed_out', False))).lower())} "
             f"duration={escape(str(command.get('duration_ms', 0)))}ms</span>"
             "</div>"

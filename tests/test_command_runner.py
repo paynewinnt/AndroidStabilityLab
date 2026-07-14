@@ -77,6 +77,19 @@ class CommandRunnerTest(unittest.TestCase):
                 with patch("stability.infrastructure.command_runner.shutil.which", return_value=None):
                     self.assertEqual(resolve_adb_executable(), str(adb_path))
 
+    def test_resolve_adb_executable_uses_standard_user_sdk_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            sdk_dir = Path(tmp_dir) / "Library" / "Android" / "sdk" / "platform-tools"
+            sdk_dir.mkdir(parents=True)
+            adb_path = sdk_dir / ("adb.exe" if sys.platform.startswith("win") else "adb")
+            adb_path.write_text("", encoding="utf-8")
+
+            with patch.dict(os.environ, {}, clear=True):
+                with patch("stability.infrastructure.command_runner.Path.home", return_value=Path(tmp_dir)):
+                    with patch("stability.infrastructure.command_runner._bundled_platform_tools_dirs", return_value=[]):
+                        with patch("stability.infrastructure.command_runner.shutil.which", return_value=None):
+                            self.assertEqual(resolve_adb_executable(), str(adb_path))
+
     def test_resolve_host_command_rewrites_bare_adb(self) -> None:
         with patch("stability.infrastructure.command_runner.resolve_adb_executable", return_value="/tmp/adb"):
             self.assertEqual(resolve_host_command(["adb", "devices"]), ["/tmp/adb", "devices"])

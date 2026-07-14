@@ -236,6 +236,9 @@ class WebPortalDevicePoolsTest(unittest.TestCase):
 
         html = body.decode("utf-8")
         self.assertEqual(status, 200)
+        self.assertIn("连接无线设备", html)
+        self.assertIn("id='device-connect-controls'", html)
+        self.assertIn("class='compact-details device-refresh-drawer' open", html)
         self.assertIn("设备状态刷新", html)
         self.assertIn("刷新 ADB 设备", html)
         self.assertIn("连接并刷新", html)

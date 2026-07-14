@@ -94,7 +94,12 @@ class DesktopPortalRuntime:
         self._server = server
         self._thread = threading.Thread(target=server.serve_forever, name="asl-desktop-web", daemon=True)
         self._thread.start()
-        self._readiness_probe(self._url, self._config.readiness_timeout_seconds)
+        try:
+            self._readiness_probe(self._url, self._config.readiness_timeout_seconds)
+        except BaseException:
+            self.stop()
+            self._url = ""
+            raise
         return self._url
 
     def stop(self) -> None:

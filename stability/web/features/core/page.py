@@ -38,64 +38,98 @@ class CorePageMixin(DoctorPageMixin, LongRunTemplatesPageMixin, CoreJsonApiPageM
             ("平台健康", summary.get("platform_health_status", "unknown")),
             ("日报轮次", summary["runner_daily_report_round_count"]),
         ]
-        sections = [
-            portal_renderers.metric_grid(metrics, class_name="grid home-summary-grid"),
-            self._section(
-                "Runner 摘要卡",
-                [
-                    self._runner_home_summary_cards(
-                        dict(payload.get("runner", {}) or {})
-                    )
-                ],
-            ),
-            self._section(
-                "平台自监控",
-                [
-                    self._platform_health_card(
-                        dict(payload.get("platform_health", {}) or {})
-                    )
-                ],
-            ),
-            self._section(
-                "最近性能采样",
-                [
-                    self._performance_home_summary_card(
-                        dict(payload.get("performance", {}) or {})
-                    )
-                ],
-            ),
-            self._section(
-                "平台状态",
-                [
-                    f"<p>最近生成时间：{escape(str(payload['generated_at']))}</p>",
-                    f"<p>{escape(self._sync_hint(payload.get('device_sync')))}</p>",
-                ],
-            ),
-            self._section(
-                "后台巡检",
-                [
-                    self._runner_status_card(
-                        dict(payload.get("runner", {}) or {}), include_link=True
-                    )
-                ],
-            ),
-            self._section(
-                "今日可看的东西",
-                [
-                    self._mini_device_list(payload["devices"]),
-                    self._mini_run_list(payload["runs"]),
-                    self._mini_issue_list(payload["issues"]),
-                ],
-            ),
-            self._section(
-                "准入基线概览",
-                [self._baseline_cards(payload["baselines"])],
-            ),
+        summary_html = portal_renderers.metric_grid(
+            metrics, class_name="grid home-summary-grid"
+        )
+        dashboard_columns = [
+            [
+                self._section(
+                    "Runner 摘要卡",
+                    [
+                        self._runner_home_summary_cards(
+                            dict(payload.get("runner", {}) or {})
+                        )
+                    ],
+                ),
+                self._section(
+                    "设备",
+                    [
+                        self._mini_device_list(
+                            payload["devices"], include_heading=False
+                        )
+                    ],
+                ),
+            ],
+            [
+                self._section(
+                    "平台自监控",
+                    [
+                        self._platform_health_card(
+                            dict(payload.get("platform_health", {}) or {})
+                        )
+                    ],
+                ),
+                self._section(
+                    "后台巡检",
+                    [
+                        self._runner_status_card(
+                            dict(payload.get("runner", {}) or {}), include_link=True
+                        )
+                    ],
+                ),
+            ],
+            [
+                self._section(
+                    "最近性能采样",
+                    [
+                        self._performance_home_summary_card(
+                            dict(payload.get("performance", {}) or {})
+                        )
+                    ],
+                ),
+                self._section(
+                    "最近 Run",
+                    [
+                        self._mini_run_list(payload["runs"], include_heading=False),
+                    ],
+                ),
+                self._section(
+                    "Top Issue",
+                    [
+                        self._mini_issue_list(
+                            payload["issues"], include_heading=False
+                        ),
+                    ],
+                ),
+                self._section(
+                    "平台状态",
+                    [
+                        f"<p>最近生成时间：{escape(str(payload['generated_at']))}</p>",
+                        f"<p>{escape(self._sync_hint(payload.get('device_sync')))}</p>",
+                    ],
+                ),
+            ],
         ]
+        baseline_section = self._section(
+            "准入基线概览",
+            [self._baseline_cards(payload["baselines"])],
+        )
+        body_html = (
+            summary_html
+            + "<div class='home-dashboard-grid'>"
+            + "".join(
+                "<div class='home-dashboard-column'>" + "".join(column) + "</div>"
+                for column in dashboard_columns
+            )
+            + "</div>"
+            + "<div class='home-dashboard-wide'>"
+            + baseline_section
+            + "</div>"
+        )
         return self._layout(
             "Web 首页",
             "先把平台今天发生了什么、能不能跑、哪类问题最突出，直接放到一个入口里。",
-            "".join(sections),
+            body_html,
         )
 
     def _render_rules(self, payload: dict[str, Any]) -> str:

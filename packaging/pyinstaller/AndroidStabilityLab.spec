@@ -3,13 +3,17 @@
 
 import os
 from pathlib import Path
+import shutil
 import sys
+import tomllib
 
 from PyInstaller.utils.hooks import collect_submodules
 
 
 ROOT_DIR = Path(SPECPATH).parents[1]
 ICON_DIR = ROOT_DIR / "assets" / "icons"
+with (ROOT_DIR / "pyproject.toml").open("rb") as pyproject_file:
+    APP_VERSION = str(tomllib.load(pyproject_file)["project"]["version"])
 try:
     import webview
 
@@ -43,6 +47,9 @@ def platform_tools_dir():
     if configured:
         candidates.append(Path(configured).expanduser())
     candidates.append(ROOT_DIR / "packaging" / "vendor" / "platform-tools" / platform_name())
+    discovered_adb = shutil.which(adb_executable_name()) or shutil.which("adb")
+    if discovered_adb:
+        candidates.append(Path(discovered_adb).resolve().parent)
     for candidate in candidates:
         if (candidate / adb_executable_name()).exists():
             return candidate
@@ -120,4 +127,5 @@ if sys.platform == "darwin" and icon_path is not None:
         name="AndroidStabilityLab.app",
         icon=icon_path,
         bundle_identifier="dev.androidstabilitylab.desktop",
+        version=APP_VERSION,
     )

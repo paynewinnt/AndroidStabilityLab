@@ -138,6 +138,28 @@ class DesktopLauncherTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             runtime.start()
 
+    def test_runtime_stops_server_when_readiness_probe_fails(self) -> None:
+        server = _FakeServer()
+
+        def fail_readiness_probe(*_: object) -> None:
+            raise RuntimeError("server did not become ready")
+
+        runtime = DesktopPortalRuntime(
+            DesktopLaunchConfig(port=0),
+            bootstrap_factory=lambda **_: SimpleNamespace(),
+            server_factory=lambda **_: server,
+            readiness_probe=fail_readiness_probe,
+            workspace_preparer=lambda *_: (Path.cwd(), Path("config")),
+            database_configurer=lambda _: None,
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "did not become ready"):
+            runtime.start()
+
+        self.assertTrue(server.shutdown_called)
+        self.assertTrue(server.server_close_called)
+        self.assertEqual(runtime.url, "")
+
 
 if __name__ == "__main__":
     unittest.main()

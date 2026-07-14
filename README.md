@@ -199,7 +199,7 @@ The desktop package includes the app icon assets from `assets/icons/app_icon.*`.
 ./scripts/generate_app_icons.py
 ```
 
-ADB is not vendored by default because Android platform-tools are large, OS-specific, and should be kept current independently of this app. The runtime resolves adb in this order: `ASL_ADB_PATH` / `ADB_PATH`, bundled `platform-tools`, `ANDROID_HOME` / `ANDROID_SDK_ROOT`, then `PATH`. To build a self-contained desktop bundle with adb, set `ASL_PLATFORM_TOOLS_DIR` to an Android SDK `platform-tools` directory before running the PyInstaller script.
+The desktop build scripts prefer `ASL_PLATFORM_TOOLS_DIR`; when it is unset, they automatically detect adb from the build shell's `PATH` and bundle that complete `platform-tools` directory. If adb is unavailable while building, runtime resolution still checks `ASL_ADB_PATH` / `ADB_PATH`, bundled `platform-tools`, `ANDROID_HOME` / `ANDROID_SDK_ROOT`, standard per-user Android SDK locations, and finally `PATH`. When the build prints an adb warning, install platform-tools or set `ASL_PLATFORM_TOOLS_DIR` explicitly before rebuilding.
 
 ### Check Devices
 

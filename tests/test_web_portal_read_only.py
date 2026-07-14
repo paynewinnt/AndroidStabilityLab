@@ -47,6 +47,14 @@ class WebPortalReadOnlyPagesTest(unittest.TestCase):
         self.assertIn("latest weekly report", html)
         self.assertIn("继续查看完整巡检状态", html)
         self.assertIn("打开后台巡检状态页", html)
+        self.assertIn("home-dashboard-grid", html)
+        self.assertEqual(html.count("class='home-dashboard-column'"), 3)
+        self.assertIn("home-dashboard-wide", html)
+        self.assertIn(
+            ".admission-case-row{grid-template-columns:minmax(0,.85fr)", html
+        )
+        self.assertIn("/* Compact operations-console density. */", html)
+        self.assertIn("body{font-size:13px", html)
         self.assertIn("metric-ok", html)
         self.assertIn("metric-danger", html)
         self.assertIn("今日日报已经出现失败轮次或隔离设备", html)
@@ -934,11 +942,19 @@ class WebPortalReadOnlyPagesTest(unittest.TestCase):
         self.assertIn("data-task-modal-target='create-run'", html)
         self.assertIn("data-task-modal-target='execute-run'", html)
         self.assertIn("task-modal-long-run-task", html)
+        self.assertIn(
+            "id='task-modal-delete-task-run' class='task-modal task-modal-compact'",
+            html,
+        )
+        self.assertIn(".task-modal.task-modal-compact .task-modal-dialog", html)
         self.assertIn("task-list-split", html)
         self.assertIn("task-list-panel", html)
         self.assertIn("不物理删除，只从默认列表隐藏并记录审计事件。", html)
         self.assertIn("归档并隐藏", html)
         self.assertIn("归档隐藏", html)
+        self.assertIn("data-task-archive-id='task-1'", html)
+        self.assertIn("prepareTaskModal", html)
+        self.assertIn("taskSelect.value=taskId", html)
         self.assertIn("closeTaskModal", html)
         self.assertNotIn("task-run-actions", html)
         self.assertIn("device-choice-grid", html)

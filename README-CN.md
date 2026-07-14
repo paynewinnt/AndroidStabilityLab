@@ -96,7 +96,7 @@ PyInstaller 通常不能跨平台打包：Windows 产物在 Windows 构建，mac
 ./scripts/generate_app_icons.py
 ```
 
-ADB 不默认内置：Android platform-tools 体积较大、分平台发布，也需要独立保持更新。运行时会按顺序查找 `ASL_ADB_PATH` / `ADB_PATH`、打包内置 `platform-tools`、`ANDROID_HOME` / `ANDROID_SDK_ROOT`，最后查找 `PATH` 中的 `adb`。如果需要做自包含桌面包，可在运行 PyInstaller 脚本前设置 `ASL_PLATFORM_TOOLS_DIR` 指向 Android SDK 的 `platform-tools` 目录。
+桌面构建脚本会优先使用 `ASL_PLATFORM_TOOLS_DIR`，未设置时自动查找构建终端 `PATH` 中的 `adb`，并将对应的完整 `platform-tools` 目录打入桌面包。若构建机没有 adb，运行时仍会依次查找 `ASL_ADB_PATH` / `ADB_PATH`、包内 `platform-tools`、`ANDROID_HOME` / `ANDROID_SDK_ROOT`、各平台标准 Android SDK 目录及 `PATH`。构建日志出现 adb 缺失警告时，建议先安装 platform-tools 或显式设置 `ASL_PLATFORM_TOOLS_DIR` 后重新构建。
 
 ## 核心能力
 

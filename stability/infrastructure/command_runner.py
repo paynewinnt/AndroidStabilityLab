@@ -156,7 +156,7 @@ def resolve_adb_executable() -> str:
     Resolution order:
     1. `ASL_ADB_PATH` / `ADB_PATH` explicit executable override.
     2. `ASL_PLATFORM_TOOLS_DIR` and bundled PyInstaller/source platform-tools.
-    3. Android SDK `platform-tools` from `ANDROID_HOME` / `ANDROID_SDK_ROOT`.
+    3. Android SDK `platform-tools` from environment or standard user locations.
     4. `adb` from PATH, then the bare command name as a final fallback.
     """
     explicit_path = _first_configured_path("ASL_ADB_PATH", "ADB_PATH")
@@ -193,7 +193,22 @@ def _platform_tools_candidate_dirs() -> list[Path]:
         if sdk_root:
             candidates.append(Path(sdk_root).expanduser() / "platform-tools")
 
+    candidates.extend(_standard_platform_tools_dirs())
+
     return [candidate for candidate in candidates if str(candidate)]
+
+
+def _standard_platform_tools_dirs() -> list[Path]:
+    home = Path.home()
+    candidates = [
+        home / "Library" / "Android" / "sdk" / "platform-tools",
+        home / "Android" / "Sdk" / "platform-tools",
+        home / "Android" / "sdk" / "platform-tools",
+    ]
+    local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app_data:
+        candidates.append(Path(local_app_data).expanduser() / "Android" / "Sdk" / "platform-tools")
+    return candidates
 
 
 def _bundled_platform_tools_dirs() -> list[Path]:

@@ -71,6 +71,7 @@ class DevicesPageMixin:
             table_id=table_id,
             columns=columns,
             actions=[
+                "<a class='button' href='#device-connect-controls'>连接无线设备</a>",
                 "<a class='button secondary' href='/device-pools'>刷新页面</a>",
                 self._route_link("任务大厅", "/tasks"),
             ],
@@ -91,7 +92,8 @@ class DevicesPageMixin:
         return (
             "<section class='panel admin-list-panel'>"
             + toolbar
-            + "<details class='compact-details device-refresh-drawer'><summary>设备状态刷新</summary>"
+            + "<details id='device-connect-controls' class='compact-details device-refresh-drawer' open>"
+            + "<summary>设备状态刷新</summary>"
             + self._device_refresh_controls(payload)
             + "</details>"
             + table_html

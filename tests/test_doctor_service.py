@@ -41,19 +41,22 @@ class DoctorServiceTest(unittest.TestCase):
             )
 
             with patch.object(DoctorService, "_python_dependency_status", return_value=[]):
-                report = DoctorService(
-                    runtime_root=root / "runtime",
-                    config_dir=config_dir,
-                    outbox_root=root / "runtime" / "integration_outbox",
-                    web_port=1,
-                    command_runner=runner,
-                ).run()
+                with patch("stability.app.doctor_service.resolve_adb_executable", return_value="/opt/asl/adb"):
+                    report = DoctorService(
+                        runtime_root=root / "runtime",
+                        config_dir=config_dir,
+                        outbox_root=root / "runtime" / "integration_outbox",
+                        web_port=1,
+                        command_runner=runner,
+                    ).run()
 
         names = {item.name: item for item in report.checks}
         self.assertTrue(report.ok)
         self.assertEqual(names["python"].status, "ok")
         self.assertEqual(names["adb_available"].status, "ok")
         self.assertEqual(names["adb_devices"].status, "ok")
+        self.assertEqual(names["adb_available"].details["adb_path"], "/opt/asl/adb")
+        self.assertEqual(names["adb_devices"].details["adb_path"], "/opt/asl/adb")
         self.assertIn(names["tcp_devices"].status, {"ok", "warn"})
         self.assertEqual(names["runtime_permissions"].status, "ok")
         self.assertEqual(names["config_json"].status, "ok")

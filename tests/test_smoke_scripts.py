@@ -9,6 +9,32 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 class SmokeScriptContractTest(unittest.TestCase):
+    def test_desktop_build_scripts_auto_detect_platform_tools(self) -> None:
+        shell_script = (REPO_ROOT / "scripts" / "build_desktop_app.sh").read_text(encoding="utf-8")
+        powershell_script = (REPO_ROOT / "scripts" / "build_desktop_app.ps1").read_text(encoding="utf-8")
+
+        self.assertIn("command -v adb", shell_script)
+        self.assertIn("export ASL_PLATFORM_TOOLS_DIR", shell_script)
+        self.assertIn("Get-Command adb", powershell_script)
+        self.assertIn("ASL_PLATFORM_TOOLS_DIR", powershell_script)
+
+        syntax = subprocess.run(
+            ["bash", "-n", str(REPO_ROOT / "scripts" / "build_desktop_app.sh")],
+            cwd=REPO_ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+
+    def test_desktop_spec_uses_project_version(self) -> None:
+        desktop_spec = (REPO_ROOT / "packaging" / "pyinstaller" / "AndroidStabilityLab.spec").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn('tomllib.load(pyproject_file)["project"]["version"]', desktop_spec)
+        self.assertIn("version=APP_VERSION", desktop_spec)
+
     def test_foreground_background_smoke_exercises_cli_e2e_flow(self) -> None:
         script_path = REPO_ROOT / "scripts" / "verify_foreground_background_loop_smoke.sh"
 

@@ -49,7 +49,12 @@ class TaskFormsMixin:
             + self._task_modal("standard-task", "创建任务", self._standard_task_create_form(payload))
             + self._task_modal("create-run", "创建 Run", self._run_create_form(payload))
             + self._task_modal("execute-run", "执行 Run", self._run_execute_form(payload))
-            + self._task_modal("delete-task-run", "归档 / 隐藏", self._task_delete_boundary_card(payload))
+            + self._task_modal(
+                "delete-task-run",
+                "归档 / 隐藏",
+                self._task_delete_boundary_card(payload),
+                compact=True,
+            )
         )
 
     @staticmethod
@@ -62,9 +67,12 @@ class TaskFormsMixin:
         )
 
     @staticmethod
-    def _task_modal(modal_id: str, title: str, body: str) -> str:
+    def _task_modal(
+        modal_id: str, title: str, body: str, *, compact: bool = False
+    ) -> str:
+        modal_class = "task-modal task-modal-compact" if compact else "task-modal"
         return (
-            f"<div id='task-modal-{escape(modal_id, quote=True)}' class='task-modal' aria-hidden='true'>"
+            f"<div id='task-modal-{escape(modal_id, quote=True)}' class='{modal_class}' aria-hidden='true'>"
             "<div class='task-modal-backdrop' data-task-modal-close='1'></div>"
             "<div class='task-modal-dialog' role='dialog' aria-modal='true'>"
             "<div class='task-modal-header'>"

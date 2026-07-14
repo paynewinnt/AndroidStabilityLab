@@ -44,11 +44,15 @@ class RunnerCardsPageMixin:
             + "</article>"
         )
 
-    def _mini_device_list(self, items: list[dict[str, Any]]) -> str:
+    def _mini_device_list(
+        self, items: list[dict[str, Any]], *, include_heading: bool = True
+    ) -> str:
         if not items:
             return self._notice("当前没有设备摘要。")
+        heading = "<h3>设备</h3>" if include_heading else ""
         return (
-            "<div class='home-today-list'><h3>设备</h3>"
+            "<div class='home-today-list'>"
+            + heading
             + "".join(
                 "<article class='home-today-row'>"
                 f"<strong>{escape(str(item.get('device_id', '') or 'unknown_device'))}</strong>"
@@ -183,11 +187,15 @@ class RunnerCardsPageMixin:
         }
         return labels.get(normalized.lower(), normalized)
 
-    def _mini_run_list(self, items: list[dict[str, Any]]) -> str:
+    def _mini_run_list(
+        self, items: list[dict[str, Any]], *, include_heading: bool = True
+    ) -> str:
         if not items:
             return self._notice("当前没有可展示的 run。")
+        heading = "<h3>最近 Run</h3>" if include_heading else ""
         return (
-            "<div class='home-today-list'><h3>最近 Run</h3>"
+            "<div class='home-today-list'>"
+            + heading
             + "".join(
                 "<article class='home-today-row'>"
                 f"<strong>{escape(str(item.get('task_name', '未命名任务')))}</strong>"
@@ -199,11 +207,15 @@ class RunnerCardsPageMixin:
             + "</div>"
         )
 
-    def _mini_issue_list(self, items: list[dict[str, Any]]) -> str:
+    def _mini_issue_list(
+        self, items: list[dict[str, Any]], *, include_heading: bool = True
+    ) -> str:
         if not items:
             return self._notice("当前没有聚合问题。")
+        heading = "<h3>Top Issue</h3>" if include_heading else ""
         return (
-            "<div class='home-today-list'><h3>Top Issue</h3>"
+            "<div class='home-today-list'>"
+            + heading
             + "".join(
                 "<article class='home-today-row'>"
                 f"<strong>{escape(str(item.get('title', '') or '未命名问题'))}</strong>"

@@ -16,7 +16,12 @@ import urllib.request
 
 from stability.app.integration_outbox_service import IntegrationOutboxService
 from stability.domain import WebhookSubscription
-from stability.infrastructure.command_runner import CommandResult, CommandRunner, SubprocessCommandRunner
+from stability.infrastructure.command_runner import (
+    CommandResult,
+    CommandRunner,
+    SubprocessCommandRunner,
+    resolve_adb_executable,
+)
 from stability.infrastructure.monitoring_config import (
     DEFAULT_PERFETTO_REMOTE_PATH_TEMPLATE,
     SUPPORTED_MONITORING_BACKENDS,
@@ -131,7 +136,7 @@ class DoctorService:
 
     def _check_adb_available(self) -> DoctorCheck:
         result = self._run(["adb", "version"], timeout_seconds=5)
-        adb_path = shutil.which("adb") or ""
+        adb_path = resolve_adb_executable()
         return DoctorCheck(
             name="adb_available",
             status="ok" if result.ok else "fail",
@@ -152,7 +157,7 @@ class DoctorService:
                 name="adb_devices",
                 status="fail",
                 summary="无法读取 ADB devices。",
-                details=self._command_details(result),
+                details={"adb_path": resolve_adb_executable(), **self._command_details(result)},
             )
         devices = self._parse_adb_devices(result.stdout)
         counts: dict[str, int] = {}
@@ -172,7 +177,7 @@ class DoctorService:
             name="adb_devices",
             status=status,
             summary=summary,
-            details={"devices": devices, "counts": counts},
+            details={"adb_path": resolve_adb_executable(), "devices": devices, "counts": counts},
         )
 
     def _check_tcp_devices(self) -> DoctorCheck:

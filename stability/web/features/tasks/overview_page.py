@@ -273,7 +273,7 @@ class TasksPageMixin(
             latest_status = str(item.get("latest_run_status", "") or "no_run")
             archived = bool(item.get("archived") or item.get("hidden"))
             archive_action = (
-                self._task_archive_inline_form(task_id, current_actor=current_actor)
+                self._task_archive_inline_action(task_id)
                 if task_id and not archived
                 else ""
             )
@@ -389,6 +389,7 @@ class TasksPageMixin(
                 "delete-task-run",
                 "归档 / 隐藏",
                 self._task_delete_boundary_card(payload),
+                compact=True,
             )
             + (
                 f"<span hidden data-task-auto-open='{escape(str(dict(payload.get('operation_defaults', {}) or {}).get('auto_open_modal', '') or ''), quote=True)}'></span>"

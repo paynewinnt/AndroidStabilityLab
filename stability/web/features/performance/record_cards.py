@@ -21,7 +21,7 @@ class PerformanceRecordCardsMixin:
                 if archived
                 else ""
             )
-            archive_action = self._task_archive_inline_form(task_id, current_actor=dict(current_actor or {})) if task_id and not archived else ""
+            archive_action = self._task_archive_inline_action(task_id) if task_id and not archived else ""
             cards.append(
                 f"<article class='record-list-card{' archived-record' if archived else ''}'>"
                 "<div class='record-list-card-head'>"
@@ -43,13 +43,13 @@ class PerformanceRecordCardsMixin:
             )
         return "<div class='record-list-cards'>" + "".join(cards) + "</div>"
 
-    def _task_archive_inline_form(self, task_id: str, *, current_actor: Mapping[str, Any]) -> str:
+    @staticmethod
+    def _task_archive_inline_action(task_id: str) -> str:
         return (
-            f"<form method='post' action='{escape(self._actor_scoped_path('/tasks/actions/archive-task', current_actor=current_actor), quote=True)}' class='inline-archive-form'>"
-            f"<input type='hidden' name='task_id' value='{escape(task_id, quote=True)}' />"
-            "<input type='hidden' name='reason' value='用户从任务列表归档隐藏。' />"
-            "<button type='submit' class='link-button danger-link-button'>归档隐藏</button>"
-            "</form>"
+            "<button type='button' class='link-button danger-link-button' "
+            "data-task-modal-target='delete-task-run' "
+            f"data-task-archive-id='{escape(task_id, quote=True)}' "
+            "title='打开归档确认'>归档隐藏</button>"
         )
 
     def _run_table(self, items: list[dict[str, Any]]) -> str:

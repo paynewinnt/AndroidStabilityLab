@@ -14,8 +14,17 @@ if ! "$PYTHON_BIN" -c "import PyInstaller" >/dev/null 2>&1; then
   exit 1
 fi
 
+if [[ -z "${ASL_PLATFORM_TOOLS_DIR:-}" ]]; then
+  ADB_BIN="$(command -v adb || true)"
+  if [[ -n "$ADB_BIN" ]]; then
+    export ASL_PLATFORM_TOOLS_DIR="$(cd "$(dirname "$ADB_BIN")" && pwd)"
+  fi
+fi
+
 if [[ -n "${ASL_PLATFORM_TOOLS_DIR:-}" ]]; then
   echo "Bundling Android platform-tools from: $ASL_PLATFORM_TOOLS_DIR"
+else
+  echo "Warning: adb was not found; the desktop bundle will require adb from a runtime SDK or PATH." >&2
 fi
 
 "$PYTHON_BIN" -m PyInstaller --noconfirm packaging/pyinstaller/AndroidStabilityLab.spec
