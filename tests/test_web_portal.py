@@ -646,7 +646,12 @@ class WebPortalApplicationTest(unittest.TestCase):
         self.assertIn("name='name' value='' placeholder='例如 ci-sync' required", html)
         self.assertIn("data-webhook-url='1' required", html)
         self.assertIn("data-required-conditional='external-webhook' data-required-label='外部必填'", html)
-        self.assertIn("validateWebhookSecrets", html)
+        script_status, script_type, script_body = app.handle_request(
+            "/static/portal.js"
+        )
+        self.assertEqual(script_status, 200)
+        self.assertIn("javascript", script_type)
+        self.assertIn("validateWebhookSecrets", script_body.decode("utf-8"))
         self.assertIn("name='delivery_channel' value='generic'", html)
         self.assertIn("创建提测请求", html)
         self.assertIn("name='source_platform' value='' placeholder='例如 release-center' required", html)
@@ -728,6 +733,8 @@ class WebPortalApplicationTest(unittest.TestCase):
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(headers["X-Frame-Options"], "SAMEORIGIN")
         self.assertIn("frame-ancestors 'self'", headers["Content-Security-Policy"])
+        self.assertIn("script-src 'self'", headers["Content-Security-Policy"])
+        self.assertNotIn("script-src 'self' 'unsafe-inline'", headers["Content-Security-Policy"])
 
     def test_unknown_page_returns_404_html(self) -> None:
         app = WebPortalApplication(self._bundle())

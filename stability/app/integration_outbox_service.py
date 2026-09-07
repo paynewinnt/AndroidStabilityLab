@@ -117,9 +117,10 @@ class IntegrationOutboxService(
             delivery_status="pending",
             signature="",
         )
-        events = self._load_event_registry()
-        events.append(self._event_payload(event))
-        self._save_registry(self._events_path, events)
+        with self._registry_lock(self._events_path):
+            events = self._load_event_registry()
+            events.append(self._event_payload(event))
+            self._save_registry(self._events_path, events)
         return event
 
     def list_events(self, *, limit: int = 50) -> tuple[IntegrationOutboxEvent, ...]:
@@ -172,9 +173,12 @@ class IntegrationOutboxService(
             failure_policy=str(normalized["failure_policy"]),
             delivery_channel=delivery_channel.strip() or "generic",
         )
-        registry = self._load_webhook_registry()
-        registry.append(self._webhook_payload(subscription))
-        self._save_registry(self._webhooks_path, registry)
+        with self._registry_lock(self._webhooks_path):
+            registry = self._load_webhook_registry()
+            if any(item.get("name") == label for item in registry):
+                raise ValueError(f"Webhook '{label}' is already registered.")
+            registry.append(self._webhook_payload(subscription))
+            self._save_registry(self._webhooks_path, registry)
         return subscription
 
     def list_webhooks(self) -> tuple[WebhookSubscription, ...]:

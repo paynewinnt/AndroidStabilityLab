@@ -148,6 +148,17 @@ source .venv/bin/activate
 pip install -r requirements-dev.txt
 ```
 
+Node.js is only required when changing Web styles, template dependencies, or
+browser-side scripts:
+
+```bash
+npm install
+npm run build:web
+```
+
+Generated assets are written to `assets/web/static/` and kept with the source.
+Running the CLI, Web portal, or desktop application does not require Node.js.
+
 ### Verify the CLI
 
 ```bash
@@ -328,6 +339,8 @@ Do not commit them. Sanitized examples should live under `runtime.example/` or
 
 ```text
 AndroidStabilityLab/
+├── assets/web/                # Web templates, compiled styles, local browser dependencies
+├── frontend/styles/           # Tailwind / Basecoat style sources
 ├── stability/                 # Main package
 │   ├── app/                   # Application services
 │   ├── application/           # Higher-level orchestration helpers
@@ -347,6 +360,7 @@ AndroidStabilityLab/
 ├── runtime.example/           # Sanitized example runtime layout and notes
 ├── scripts/                   # Smoke and verification scripts
 ├── tests/                     # Python test suite and helpers
+├── package.json               # Version-pinned Web asset build
 ├── check_env.py               # Environment check helper
 ├── requirements.txt           # Runtime dependencies
 └── requirements-dev.txt       # Runtime plus local developer tooling

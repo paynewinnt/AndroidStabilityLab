@@ -296,6 +296,8 @@ class RunExecutionServiceArtifactIntegrationTest(unittest.TestCase):
             TaskService(repository=task_repository).create_task(task)
             created_batch = execution_service.create_run(task)
 
+            execution_service.mark_instance_preparing(task, created_batch.run, created_batch.instances[0])
+            execution_service.mark_instance_running(task, created_batch.run, created_batch.instances[0])
             result = run_execution_service.stop_run(created_batch.run.run_id, requested_by="tester")
 
             self.assertEqual(result.run.run_status, "cancelled")

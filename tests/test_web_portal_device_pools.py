@@ -280,8 +280,74 @@ class WebPortalDevicePoolsTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIsNotNone(device)
         self.assertTrue(device.is_schedulable())
-        self.assertIn("已刷新设备快照", html)
+        self.assertIn("已刷新 ADB 设备", html)
         self.assertIn("可调度设备", html)
+
+    def test_device_pool_refresh_recovers_stale_adb_server(self) -> None:
+        repository = InMemoryDeviceRepository()
+        list_calls: list[bool] = []
+        restart_calls: list[bool] = []
+
+        def list_devices(include_unavailable: bool = True) -> list[DeviceDescriptor]:
+            list_calls.append(include_unavailable)
+            if len(list_calls) == 1:
+                return []
+            return [DeviceDescriptor(serial="device-1", status="device", model="Pixel")]
+
+        bundle = self._bundle()
+        bundle.device_service = DeviceService(
+            repository=repository,
+            discovery_adapter=SimpleNamespace(
+                list_devices=list_devices,
+                get_device=lambda serial: None,
+                restart_adb_server=lambda: restart_calls.append(True)
+                or {"attempted": True, "success": True, "message": "ADB server restarted."},
+            ),
+        )
+        app = WebPortalApplication(bundle)
+
+        status, _, body = app.handle_request(
+            "/device-pools/actions/refresh?as_session=asl.session.v1%3Atester%3Atester",
+            method="POST",
+            content_type="application/x-www-form-urlencoded",
+            body=b"",
+        )
+
+        html = body.decode("utf-8")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(list_calls), 2)
+        self.assertEqual(restart_calls, [True])
+        self.assertIn("ADB 服务已自动恢复，发现 1 台设备", html)
+        self.assertIn("ADB 自动恢复成功", html)
+        self.assertIsNotNone(repository.get("device-1"))
+
+    def test_device_pool_refresh_explains_empty_scan_after_recovery(self) -> None:
+        bundle = self._bundle()
+        bundle.device_service = DeviceService(
+            repository=InMemoryDeviceRepository(),
+            discovery_adapter=SimpleNamespace(
+                list_devices=lambda include_unavailable=True: [],
+                get_device=lambda serial: None,
+                restart_adb_server=lambda: {
+                    "attempted": True,
+                    "success": True,
+                    "message": "ADB server restarted.",
+                },
+            ),
+        )
+        app = WebPortalApplication(bundle)
+
+        status, _, body = app.handle_request(
+            "/device-pools/actions/refresh?as_session=asl.session.v1%3Atester%3Atester",
+            method="POST",
+            content_type="application/x-www-form-urlencoded",
+            body=b"",
+        )
+
+        html = body.decode("utf-8")
+        self.assertEqual(status, 200)
+        self.assertIn("ADB 服务已自动重启，但仍未发现设备", html)
+        self.assertIn("请检查 USB 调试、授权弹窗和数据线", html)
 
     def test_device_pool_connect_action_connects_tcp_device_then_syncs(self) -> None:
         repository = InMemoryDeviceRepository()

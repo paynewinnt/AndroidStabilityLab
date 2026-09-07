@@ -1,0 +1,14 @@
+{
+  "name": "android-stability-lab-web",
+  "private": true,
+  "scripts": {
+    "build:web": "tailwindcss -i frontend/styles/design-system.css -o assets/web/static/design-system.css --minify && node scripts/build_web_assets.mjs"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.3",
+    "basecoat-css": "1.0.2",
+    "htmx.org": "2.0.10",
+    "lucide": "1.25.0",
+    "tailwindcss": "4.3.3"
+  }
+}

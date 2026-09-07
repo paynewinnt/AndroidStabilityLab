@@ -21,10 +21,8 @@ def handle_devices_post(
     if route == "/device-pools/actions/refresh":
         result = app._handle_device_registry_refresh(form, request_context=request_context)
         payload = app._device_pools_payload(query, request_context=request_context)
-        payload["flash"] = {
-            "tone": "ok",
-            "message": f"已刷新设备快照：scanned={result.get('scanned_count', 0)} updated={result.get('updated_count', 0)}",
-        }
+        payload["flash"] = _device_refresh_flash(result)
+        payload["device_sync"] = result
         payload["operation_result"] = result
         return app._html_response(200, app._render_device_pools(payload))
     if route == "/device-pools/actions/connect":
@@ -59,6 +57,38 @@ def handle_devices_post(
     return None
 
 
+def _device_refresh_flash(result: Mapping[str, Any]) -> dict[str, str]:
+    scanned_count = int(result.get("scanned_count", 0) or 0)
+    updated_count = int(result.get("updated_count", 0) or 0)
+    recovery_attempted = bool(result.get("adb_recovery_attempted", False))
+    recovery_succeeded = bool(result.get("adb_recovery_succeeded", False))
+    if scanned_count > 0:
+        if recovery_attempted:
+            return {
+                "tone": "ok",
+                "message": f"ADB 服务已自动恢复，发现 {scanned_count} 台设备，更新 {updated_count} 台。",
+            }
+        return {
+            "tone": "ok",
+            "message": f"已刷新 ADB 设备：发现 {scanned_count} 台，更新 {updated_count} 台。",
+        }
+    if recovery_attempted and recovery_succeeded:
+        return {
+            "tone": "warning",
+            "message": "ADB 服务已自动重启，但仍未发现设备；请检查 USB 调试、授权弹窗和数据线。",
+        }
+    if recovery_attempted:
+        detail = str(result.get("adb_recovery_message", "") or "ADB 服务重启失败")
+        return {
+            "tone": "warning",
+            "message": f"ADB 服务自动恢复失败，且未发现设备：{detail}",
+        }
+    return {
+        "tone": "warning",
+        "message": "未发现 ADB 设备；请检查 USB 调试、授权弹窗和数据线。",
+    }
+
+
 def handle_devices_get(
     app: Any,
     route: str,
@@ -71,4 +101,3 @@ def handle_devices_get(
     if route == "/api/device-pools":
         return app._json_response(200, app._device_pools_payload(query, request_context=request_context))
     return None
-

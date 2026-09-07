@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 import logging
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional
 
+from stability.domain.errors import AppError, AppErrorCode
 from stability.infrastructure.adb import ADBCollector
 from stability.infrastructure.command_runner import ADBCommandRunner, CommandRunner
 
@@ -62,6 +63,10 @@ class DeviceDiscoveryAdapter(ABC):
     def pair_device(self, serial: str, pairing_code: str) -> Dict[str, Any]:
         """Best-effort pairing hook for Android wireless debugging targets."""
         return {"attempted": False, "serial": serial, "success": False, "message": "pair_device is not supported"}
+
+    def restart_adb_server(self) -> Dict[str, Any]:
+        """Best-effort recovery hook for a stale host-side ADB daemon."""
+        return {"attempted": False, "success": False, "message": "restart_adb_server is not supported"}
 
 
 class ADBCollectorDeviceAdapter(DeviceDiscoveryAdapter):
@@ -126,6 +131,29 @@ class ADBCollectorDeviceAdapter(DeviceDiscoveryAdapter):
             "message": output.strip() or "adb pair returned no output",
         }
 
+    def restart_adb_server(self) -> Dict[str, Any]:
+        runner = ADBCommandRunner(command_runner=self._command_runner)
+        kill_result = runner.run_adb(["kill-server"], timeout_seconds=10)
+        start_result = runner.run_adb(["start-server"], timeout_seconds=10)
+        output = (start_result.stdout or start_result.stderr or "").strip()
+        success = start_result.ok
+        message = output or ("ADB server restarted." if success else "ADB server restart failed.")
+        log = logger.info if success else logger.warning
+        log(
+            "ADB server recovery finished: success=%s kill_returncode=%s start_returncode=%s",
+            success,
+            kill_result.returncode,
+            start_result.returncode,
+        )
+        return {
+            "attempted": True,
+            "success": success,
+            "message": message,
+            "kill_returncode": kill_result.returncode,
+            "start_returncode": start_result.returncode,
+            "timed_out": bool(kill_result.timed_out or start_result.timed_out),
+        }
+
     def _build_descriptor(
         self,
         serial: str,
@@ -165,7 +193,22 @@ class ADBCollectorDeviceAdapter(DeviceDiscoveryAdapter):
 
     def _list_raw_devices(self) -> Dict[str, Dict[str, str]]:
         result = ADBCommandRunner(command_runner=self._command_runner).run_adb(["devices", "-l"], timeout_seconds=10)
-        output = result.stdout if result.returncode == 0 else ""
+        if not result.ok:
+            raise AppError(
+                code=AppErrorCode.EXTERNAL_DEPENDENCY_FAILED,
+                message="ADB 设备扫描失败，已保留原设备状态。",
+                hint=result.stderr.strip() or ("ADB 扫描超时。" if result.timed_out else "请检查 ADB 安装和运行权限。"),
+                details={"returncode": result.returncode, "stderr": result.stderr, "timed_out": result.timed_out},
+                http_status=503,
+            )
+        output = result.stdout
+        if "List of devices attached" not in output:
+            raise AppError(
+                code=AppErrorCode.EXTERNAL_DEPENDENCY_FAILED,
+                message="ADB 未返回有效设备列表，已保留原设备状态。",
+                details={"stdout": output, "stderr": result.stderr},
+                http_status=503,
+            )
         if not output:
             return {}
         return self._parse_adb_devices(output)

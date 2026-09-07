@@ -171,12 +171,11 @@ class PerformanceHomeHelpMixin:
         run_limit = int(filters.get("run_limit", 0) or 0)
         window_hours = int(filters.get("window_hours", 24) or 24)
         message = (
-            f"当前页面聚合最近 {run_limit} 条 run；每条 run 的趋势图展示采样窗口内的全部样本，单条 run 最多 {window_hours} 小时。"
-            f"目前识别到 sample={sample_count} / monitored_runs={monitored_run_count} / trace={trace_count}。"
+            f"当前页面聚合最近 {run_limit} 个 Run，单实例采样窗口 {window_hours} 小时。"
+            f"样本：{sample_count} / 有监控 Run：{monitored_run_count} / Trace：{trace_count}。"
         )
         return self._notice(
-            message
-            + " 明细卡片默认只折叠展示最近 50 条，完整样本以 run 目录里的 samples.json 为准；如果刚跑完一轮却没看到，先确认该 run 是否写入了 monitoring 产物。",
+            message,
             tone="warning" if sample_count == 0 else "info",
         )
 

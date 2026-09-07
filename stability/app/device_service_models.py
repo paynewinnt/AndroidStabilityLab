@@ -33,6 +33,10 @@ class DeviceSyncResult:
     updated: Sequence[Device] = field(default_factory=tuple)
     refreshed: Sequence[Device] = field(default_factory=tuple)
     marked_offline: Sequence[Device] = field(default_factory=tuple)
+    discovery_attempt_count: int = 1
+    adb_recovery_attempted: bool = False
+    adb_recovery_succeeded: bool = False
+    adb_recovery_message: str = ""
     synced_at: datetime = field(default_factory=utcnow)
 
     @property

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="htmx-config" content='{"allowEval":false,"historyCacheSize":0,"refreshOnHistoryMiss":true}'>
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="/static/portal.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/design-system.css?v={{ asset_version }}">
+</head>
+<body class="page-{{ page_key }}">
+  <div class="app-frame" data-page-key="{{ page_key }}">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="sidebar-card">
+        <div class="sidebar-title-row">
+          <a class="sidebar-brand" href="/" aria-label="Android Stability Lab 首页">
+            <span class="sidebar-brand-mark" aria-hidden="true">ASL</span>
+            <span class="sidebar-title-text">Android Stability Lab</span>
+          </a>
+          <button type="button" class="sidebar-toggle icon-button" data-sidebar-toggle aria-label="收起左侧菜单" aria-expanded="true" title="收起菜单">
+            <i data-lucide="panel-left-close" aria-hidden="true"></i>
+          </button>
+        </div>
+        <nav class="sidebar-nav" hx-boost="true" hx-target=".app-frame" hx-select=".app-frame" hx-swap="outerHTML show:top">
+          {{ sidebar_nav | safe }}
+        </nav>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-heading">
+          <span class="topbar-kicker">Android Stability Lab</span>
+          <h1>{{ page_title }}</h1>
+        </div>
+        <div class="topbar-meta">
+          <span class="runtime-indicator"><i data-lucide="circle-dot" aria-hidden="true"></i>本地控制台</span>
+          <button type="button" class="icon-button" data-page-refresh aria-label="刷新当前页面" title="刷新当前页面">
+            <i data-lucide="refresh-cw" aria-hidden="true"></i>
+          </button>
+        </div>
+      </header>
+      <main class="shell">
+        <div class="content">
+          {{ body_html | safe }}
+        </div>
+      </main>
+    </div>
+  </div>
+  {{ file_preview_modal | safe }}
+  <script src="/static/vendor/htmx.min.js?v={{ asset_version }}" defer></script>
+  <script src="/static/vendor/basecoat.min.js?v={{ asset_version }}" defer></script>
+  <script src="/static/vendor/lucide.min.js?v={{ asset_version }}" defer></script>
+  <script src="/static/portal.js?v={{ asset_version }}" defer></script>
+</body>
+</html>

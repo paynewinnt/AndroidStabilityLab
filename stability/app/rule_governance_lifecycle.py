@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict
+from functools import wraps
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from stability.domain.value_objects import new_id
+from stability.domain.errors import AppError, AppErrorCode
+from stability.infrastructure.file_io import FileLock, atomic_write_json
 
 from .rule_governance_models import (
     RuleApprovalRecord,
@@ -17,6 +20,15 @@ from .rule_governance_models import (
     RuleValidationResult,
     RuleVersionRecord,
 )
+
+
+def _locked_rule_change(method):
+    @wraps(method)
+    def guarded(self, *args, **kwargs):
+        rule_path = self._resolve_path(kwargs.get("path"))
+        with FileLock(rule_path.with_name(rule_path.name + ".lock")):
+            return method(self, *args, **kwargs)
+    return guarded
 
 
 class RuleGovernanceLifecycleMixin:
@@ -68,6 +80,7 @@ class RuleGovernanceLifecycleMixin:
             return ()
         return tuple(self._permission_binding_from_payload(item) for item in payload if isinstance(item, Mapping))
 
+    @_locked_rule_change
     def save_rule_change_candidate(
         self,
         patch: Mapping[str, Any],
@@ -82,6 +95,7 @@ class RuleGovernanceLifecycleMixin:
         plan = self.build_rule_edit_plan(patch=patch, path=path)
         if not plan.valid:
             raise ValueError("Candidate rule change is invalid: " + "; ".join(plan.errors))
+        source_rules = self._read_source_rules(Path(plan.rule_path)) or self._effective_rules_payload(Path(plan.rule_path))
         candidate = RuleChangeCandidate(
             candidate_id=new_id("rule_candidate"),
             rule_path=plan.rule_path,
@@ -97,6 +111,7 @@ class RuleGovernanceLifecycleMixin:
             diffs=tuple(plan.diffs),
             approvals=(),
             required_approvals=max(1, int(required_approvals)),
+            base_checksum=self._checksum_rules(source_rules),
         )
         self._write_candidate(candidate)
         return candidate
@@ -126,6 +141,7 @@ class RuleGovernanceLifecycleMixin:
             raise ValueError(f"Rule change candidate '{candidate_id}' was not found.")
         return candidate
 
+    @_locked_rule_change
     def approve_rule_change_candidate(
         self,
         *,
@@ -159,6 +175,7 @@ class RuleGovernanceLifecycleMixin:
         self._write_candidate(updated)
         return updated
 
+    @_locked_rule_change
     def publish_rule_change_candidate(
         self,
         *,
@@ -174,13 +191,21 @@ class RuleGovernanceLifecycleMixin:
         previous_rules = dict(self._read_source_rules(resolved_path))
         if not previous_rules:
             previous_rules = self._effective_rules_payload(resolved_path)
+        if not candidate.base_checksum or candidate.base_checksum != self._checksum_rules(previous_rules):
+            raise AppError(
+                code=AppErrorCode.CONFLICT,
+                message="规则基线已变化或候选缺少基线信息，无法发布。",
+                hint="请基于当前规则重新创建候选并审核。",
+                details={"candidate_id": candidate.candidate_id},
+                http_status=409,
+            )
         content = dict(candidate.preview_rules)
         validation = self._validate_rules_payload(content, resolved_path, source_exists=True)
         if not validation.valid:
             raise ValueError("Candidate became invalid before publication: " + "; ".join(validation.errors))
 
         resolved_path.parent.mkdir(parents=True, exist_ok=True)
-        resolved_path.write_text(json.dumps(content, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        atomic_write_json(resolved_path, content)
         version = RuleVersionRecord(
             version_id=new_id("rule_version"),
             candidate_id=candidate.candidate_id,
@@ -209,6 +234,7 @@ class RuleGovernanceLifecycleMixin:
         versions.sort(key=lambda item: item.published_at, reverse=True)
         return tuple(versions[: max(0, int(limit)) or len(versions)])
 
+    @_locked_rule_change
     def rollback_rule_version(
         self,
         *,
@@ -229,7 +255,7 @@ class RuleGovernanceLifecycleMixin:
             raise ValueError("Rollback content is invalid: " + "; ".join(validation.errors))
 
         rule_path = Path(version.rule_path)
-        rule_path.write_text(json.dumps(content, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        atomic_write_json(rule_path, content)
         rollback_version = RuleVersionRecord(
             version_id=new_id("rule_version"),
             candidate_id="",
@@ -350,6 +376,7 @@ class RuleGovernanceLifecycleMixin:
             reason=str(payload.get("reason", "")),
             patch=dict(payload.get("patch", {}) or {}),
             preview_rules=dict(payload.get("preview_rules", {}) or {}),
+            base_checksum=str(payload.get("base_checksum", "") or ""),
             validation=cls._validation_from_payload(validation_payload) if isinstance(validation_payload, Mapping) else None,
             diff_count=int(payload.get("diff_count", 0) or 0),
             diffs=tuple(cls._diff_from_payload(item) for item in payload.get("diffs", ()) if isinstance(item, Mapping)),
@@ -442,5 +469,4 @@ class RuleGovernanceLifecycleMixin:
 
     @staticmethod
     def _write_json(path: Path, payload: Any) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        atomic_write_json(path, payload)

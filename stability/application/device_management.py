@@ -105,7 +105,11 @@ def refresh_devices(device_service: object | None, command: RefreshDevicesComman
         }
     if not hasattr(device_service, "sync_devices"):
         raise ValueError("Device registry refresh is unavailable.")
-    result = device_service.sync_devices(include_unavailable=True, mark_missing_offline=True)  # type: ignore[attr-defined]
+    refresh_method = getattr(device_service, "refresh_devices", None)
+    if callable(refresh_method):
+        result = refresh_method(include_unavailable=True, mark_missing_offline=True)
+    else:
+        result = device_service.sync_devices(include_unavailable=True, mark_missing_offline=True)  # type: ignore[attr-defined]
     return {
         "storage_mode": "persistent",
         "mode": "full_registry",
@@ -114,6 +118,10 @@ def refresh_devices(device_service: object | None, command: RefreshDevicesComman
         "updated_count": len(getattr(result, "updated", ()) or ()),
         "refreshed_count": len(getattr(result, "refreshed", ()) or ()),
         "marked_offline_count": len(getattr(result, "marked_offline", ()) or ()),
+        "discovery_attempt_count": int(getattr(result, "discovery_attempt_count", 1) or 1),
+        "adb_recovery_attempted": bool(getattr(result, "adb_recovery_attempted", False)),
+        "adb_recovery_succeeded": bool(getattr(result, "adb_recovery_succeeded", False)),
+        "adb_recovery_message": str(getattr(result, "adb_recovery_message", "") or ""),
     }
 
 

@@ -397,27 +397,33 @@ class WorkerMixin:
         now: datetime | None = None,
         replayed_by: str = "system:replay",
     ) -> dict[str, Any]:
+        with self._delivery_lock(webhook_name.strip()):
+            return self._replay_dead_lettered_events_locked(
+                webhook_name=webhook_name, event_ids=event_ids, limit=limit, now=now, replayed_by=replayed_by,
+            )
+
+    def _replay_dead_lettered_events_locked(self, *, webhook_name: str, event_ids: Sequence[str], limit: int,
+                                          now: datetime | None, replayed_by: str) -> dict[str, Any]:
         target_name = webhook_name.strip()
         if not target_name:
             raise ValueError("webhook_name is required.")
+        webhook = next((item for item in self.list_webhooks() if item.name == target_name), None)
+        if webhook is None:
+            raise ValueError(f"Webhook '{target_name}' is not registered.")
         event_id_filter = {str(item).strip() for item in event_ids if str(item).strip()}
         current_time = now or utcnow()
         registry = self._load_event_registry()
         replayed_event_ids: list[str] = []
         replay_receipt_ids: list[str] = []
         operator_receipt_ids: list[str] = []
-        updated_registry: list[dict[str, Any]] = []
         replayed = 0
         for raw_event in registry:
-            event = self._event_from_payload(raw_event)
-            if event.delivery_status != "dead_letter":
-                updated_registry.append(self._event_payload(event))
+            event = self._event_for_webhook(raw_event, target_name)
+            if event.delivery_status != "dead_letter" or not self._webhook_accepts_event(webhook, event):
                 continue
             if event_id_filter and event.event_id not in event_id_filter:
-                updated_registry.append(self._event_payload(event))
                 continue
             if limit > 0 and replayed >= limit:
-                updated_registry.append(self._event_payload(event))
                 continue
             replayed += 1
             replayed_event_ids.append(event.event_id)
@@ -437,11 +443,11 @@ class WorkerMixin:
             )
             replay_receipt_ids.append(replay_receipt.receipt_id)
             operator_receipt_ids.append(operator_receipt.receipt_id)
-            updated_registry.append(
-                self._event_payload(
+            self._store_event_delivery(
                     replace(
                         event,
                         delivery_status="pending",
+                        attempt_count=0,
                         last_attempt_at=None,
                         delivered_at=None,
                         next_retry_at=current_time,
@@ -449,13 +455,14 @@ class WorkerMixin:
                         last_error="",
                         last_response_code=None,
                         alert_status="none",
+                        alert_count=0,
+                        failure_category="",
                         retry_backoff_seconds=0,
                         replay_receipts=tuple(list(event.replay_receipts) + [replay_receipt]),
                         operator_receipts=tuple(list(event.operator_receipts) + [operator_receipt]),
-                    )
-                )
+                    ),
+                webhook_name=target_name,
             )
-        self._save_registry(self._events_path, updated_registry)
         if replayed:
             worker = self.get_worker_status()
             self._save_worker_status(
@@ -481,7 +488,7 @@ class WorkerMixin:
             "operator_receipt_ids": operator_receipt_ids,
             "remaining_dead_letter_count": sum(
                 1
-                for item in updated_registry
-                if str(item.get("delivery_status", "") or "") == "dead_letter"
+                for item in self._load_event_registry()
+                if self._event_for_webhook(item, target_name).delivery_status == "dead_letter"
             ),
         }

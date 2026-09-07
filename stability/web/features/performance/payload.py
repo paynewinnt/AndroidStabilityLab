@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any, Mapping
+from pathlib import Path
 
 from stability.time_utils import now_beijing_string
 
@@ -18,21 +19,26 @@ class PerformancePayloadMixin(MonitoringPayloadMixin):
         *,
         request_context: Mapping[str, Any] | None = None,
         _entry_limit_override: int | None = None,
+        _include_all_entries: bool = True,
+        _trend_run_id: str = "",
     ) -> dict[str, Any]:
         del request_context
         filters = self._admin_list_filters(query, default_page_size=20)
         entry_limit = _entry_limit_override if _entry_limit_override is not None else self._int_query(query, "limit", default=200)
-        run_limit = max(entry_limit * 2, self._int_query(query, "run_limit", default=30))
+        run_limit = min(max(self._int_query(query, "run_limit", default=30), 1), 400)
         requested_hours = self._int_query(query, "window_hours", default=24)
         window_hours = min(max(requested_hours, 1), 24)
-        snapshot = self._recent_monitoring_snapshot(
-            run_limit=run_limit,
-            entry_limit=entry_limit,
-            max_run_window_seconds=min(window_hours * 60 * 60, MAX_PERFORMANCE_RUN_WINDOW_SECONDS),
-            limit_entries=False,
-        )
-        entries = [item for item in list(snapshot.get("entries", []) or []) if self._performance_entry_matches_filters(item, filters)]
-        paged_entries = self._page_slice(entries, page=int(filters["page"]), page_size=int(filters["page_size"]))
+        index = self._performance_index
+        with index.lock:
+            index.refresh(
+                getattr(self._bundle, "run_history_service", None), run_limit=run_limit,
+                source_signature=self._performance_source_signature,
+                load_entries=lambda detail: self._recent_monitoring_snapshot(
+                    run_limit=1, entry_limit=entry_limit, limit_entries=False, _run_details=[detail],
+                )["entries"],
+            )
+            result = index.query(filters, window_seconds=min(window_hours * 3600, MAX_PERFORMANCE_RUN_WINDOW_SECONDS),
+                                 include_all_entries=_include_all_entries, run_id=_trend_run_id)
         return {
             "page": "performance",
             "title": "性能采样",
@@ -46,13 +52,31 @@ class PerformancePayloadMixin(MonitoringPayloadMixin):
             "pagination": {
                 "page": int(filters["page"]),
                 "page_size": int(filters["page_size"]),
-                "total": len(entries),
+                "total": result["total"],
             },
             "risk_detail_fields": self._performance_risk_detail_fields(),
-            "summary": self._performance_entries_summary(entries),
-            "entries": paged_entries,
-            "all_entries": entries,
+            "summary": result["summary"],
+            "entries": result["entries"],
+            "all_entries": result["all_entries"],
+            **({"trend_groups": result["trend_groups"]} if not _include_all_entries else {}),
         }
+
+    def _performance_source_signature(self, detail: Mapping[str, Any]) -> tuple:
+        files = []
+        for instance in detail.get("instances", ()):
+            inferred_snapshot, inferred_trace = self._infer_monitoring_paths(instance)
+            snapshot = str(instance.get("monitoring_snapshot_path") or inferred_snapshot or "")
+            trace = str(instance.get("monitoring_trace_path") or inferred_trace or "")
+            paths = [snapshot, str(Path(snapshot).with_name("samples.json")) if snapshot else "", trace]
+            for path in paths:
+                if not path:
+                    continue
+                try:
+                    stat = Path(path).stat()
+                    files.append((path, stat.st_mtime_ns, stat.st_size, stat.st_ino))
+                except OSError:
+                    files.append((path, None))
+        return tuple(files)
 
     @classmethod
     def _performance_entry_matches_filters(cls, entry: Mapping[str, Any], filters: Mapping[str, Any]) -> bool:

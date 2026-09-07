@@ -174,7 +174,7 @@ class TasksPageMixin(
                 ),
             ],
         )
-        table_html, drawers = self._task_admin_table(
+        table_html, drawer = self._task_admin_table(
             payload, table_id=table_id, columns=columns
         )
         pagination = self._admin_pagination(
@@ -193,7 +193,7 @@ class TasksPageMixin(
             + pagination
             + "</section>"
             + self._task_admin_operation_modals(payload)
-            + drawers
+            + drawer
         )
 
     @staticmethod
@@ -261,15 +261,11 @@ class TasksPageMixin(
         columns: Sequence[Mapping[str, Any]],
     ) -> tuple[str, str]:
         tasks = list(payload.get("tasks", []) or [])
-        current_actor = dict(payload.get("current_actor", {}) or {})
         rows: list[dict[str, str]] = []
-        drawers: list[str] = []
         for task in tasks:
             item = dict(task or {})
             task_id = str(item.get("task_id", "") or "")
             task_name = str(item.get("task_name", "") or task_id or "未命名任务")
-            run_drawer_id = f"admin-task-runs-{self._dom_id_fragment(task_id)}"
-            detail_drawer_id = f"admin-task-detail-{self._dom_id_fragment(task_id)}"
             latest_status = str(item.get("latest_run_status", "") or "no_run")
             archived = bool(item.get("archived") or item.get("hidden"))
             archive_action = (
@@ -279,10 +275,19 @@ class TasksPageMixin(
             )
             devices = self._task_device_label(item)
             backend = self._task_backend_label(item)
+            encoded_task_id = quote(task_id, safe="")
             actions = (
                 "<div class='admin-table-actions'>"
-                + self._admin_drawer_button("Run", run_drawer_id)
-                + self._admin_drawer_button("详情", detail_drawer_id)
+                + self._task_context_drawer_button(
+                    "Run",
+                    f"Run 列表 · {task_name}",
+                    f"/tasks/fragments/runs/{encoded_task_id}",
+                )
+                + self._task_context_drawer_button(
+                    "详情",
+                    f"任务详情 · {task_name}",
+                    f"/tasks/fragments/detail/{encoded_task_id}",
+                )
                 + self._route_link_new_tab(
                     "任务页",
                     f"/tasks/task/{quote(task_id, safe='')}" if task_id else "",
@@ -320,28 +325,33 @@ class TasksPageMixin(
                     "actions": actions,
                 }
             )
-            drawers.append(
-                self._admin_drawer(
-                    run_drawer_id,
-                    f"Run 列表 · {task_name}",
-                    self._task_run_modal_body(
-                        item, payload=payload, current_actor=current_actor
-                    ),
-                )
-            )
-            drawers.append(
-                self._admin_drawer(
-                    detail_drawer_id,
-                    f"任务详情 · {task_name}",
-                    self._task_admin_detail(item),
-                )
-            )
-        return self._admin_table(
+        table_html = self._admin_table(
             table_id=table_id,
             columns=columns,
             rows=rows,
             empty_text="当前没有匹配任务。",
-        ), "".join(drawers)
+        )
+        drawer_body = (
+            "<div id='task-context-loading' class='drawer-loading htmx-indicator'>正在加载...</div>"
+            "<div id='task-context-drawer-body' class='task-context-drawer-body'>"
+            "<div class='admin-empty-state'>选择任务的 Run 或详情。</div>"
+            "</div>"
+        )
+        return table_html, self._admin_drawer(
+            "task-context-drawer", "任务上下文", drawer_body
+        )
+
+    @staticmethod
+    def _task_context_drawer_button(label: str, title: str, path: str) -> str:
+        return (
+            "<button type='button' class='link-button' "
+            "data-admin-drawer-target='task-context-drawer' "
+            f"data-admin-drawer-title='{escape(title, quote=True)}' "
+            f"hx-get='{escape(path, quote=True)}' "
+            "hx-target='#task-context-drawer-body' hx-swap='innerHTML' "
+            "hx-indicator='#task-context-loading' hx-disabled-elt='this'>"
+            f"{escape(label)}</button>"
+        )
 
     def _task_admin_detail(self, task: Mapping[str, Any]) -> str:
         fields = [

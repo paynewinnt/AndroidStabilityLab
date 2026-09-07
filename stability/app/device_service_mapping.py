@@ -41,11 +41,11 @@ def merge_descriptor(device: Device, descriptor: DeviceDescriptor) -> bool:
 
     device.device_id = descriptor.device_id
     device.serial = descriptor.serial
-    device.brand = descriptor.brand or descriptor.manufacturer or ""
-    device.model = descriptor.model or descriptor.device_name or ""
-    device.android_version = descriptor.android_version or ""
-    device.rom_version = descriptor.build_id or ""
-    device.abi = descriptor.cpu_abi or ""
+    device.brand = descriptor.brand or descriptor.manufacturer or device.brand
+    device.model = descriptor.model or descriptor.device_name or device.model
+    device.android_version = descriptor.android_version or device.android_version
+    device.rom_version = descriptor.build_id or device.rom_version
+    device.abi = descriptor.cpu_abi or device.abi
     device.connection_state = connection_state
     device.availability_state = derive_availability_state(
         current_state=device.availability_state,
@@ -90,18 +90,23 @@ def build_metadata(
     current: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     metadata = dict(current or {})
+    discovered = {
+        "manufacturer": descriptor.manufacturer,
+        "api_level": descriptor.api_level,
+        "screen_size": descriptor.screen_size,
+        "screen_density": descriptor.screen_density,
+        "transport_id": descriptor.transport_id,
+        "usb": descriptor.usb,
+        "product": descriptor.product,
+        "device_name": descriptor.device_name,
+        "model_code": descriptor.model_code,
+        "raw": dict(descriptor.raw),
+    }
     metadata.update(
         {
-            "manufacturer": descriptor.manufacturer,
-            "api_level": descriptor.api_level,
-            "screen_size": descriptor.screen_size,
-            "screen_density": descriptor.screen_density,
-            "transport_id": descriptor.transport_id,
-            "usb": descriptor.usb,
-            "product": descriptor.product,
-            "device_name": descriptor.device_name,
-            "model_code": descriptor.model_code,
-            "raw": dict(descriptor.raw),
+            key: value
+            for key, value in discovered.items()
+            if value is not None and value != ""
         }
     )
     return metadata

@@ -7,7 +7,9 @@ from urllib.parse import quote
 from stability.web import renderers as portal_renderers
 from stability.web.features.core.doctor_page import DoctorPageMixin
 from stability.web.features.core.json_api_page import CoreJsonApiPageMixin
-from stability.web.features.core.long_run_templates_page import LongRunTemplatesPageMixin
+from stability.web.features.core.long_run_templates_page import (
+    LongRunTemplatesPageMixin,
+)
 
 
 class CorePageMixin(DoctorPageMixin, LongRunTemplatesPageMixin, CoreJsonApiPageMixin):
@@ -23,113 +25,216 @@ class CorePageMixin(DoctorPageMixin, LongRunTemplatesPageMixin, CoreJsonApiPageM
         ]
 
     def _render_home(self, payload: dict[str, Any]) -> str:
-        summary = payload["summary"]
-        metrics = [
-            ("平台模式", self._portal_mode()),
-            ("设备总数", summary["device_count"]),
-            ("在线设备", summary["online_device_count"]),
-            ("可调度设备", summary["schedulable_device_count"]),
-            ("最近失败 Run", summary["failed_run_count"]),
-            ("性能样本", summary["performance_sample_count"]),
-            ("Trace", summary["performance_trace_count"]),
-            ("Top Issue", summary["top_issue_count"]),
-            ("准入基线", summary["baseline_count"]),
-            ("Runner", summary["runner_status"]),
-            ("平台健康", summary.get("platform_health_status", "unknown")),
-            ("日报轮次", summary["runner_daily_report_round_count"]),
-        ]
-        summary_html = portal_renderers.metric_grid(
-            metrics, class_name="grid home-summary-grid"
+        summary = dict(payload.get("summary", {}) or {})
+        health_status = str(
+            summary.get("platform_health_status", "unknown") or "unknown"
         )
-        dashboard_columns = [
-            [
-                self._section(
-                    "Runner 摘要卡",
-                    [
-                        self._runner_home_summary_cards(
-                            dict(payload.get("runner", {}) or {})
-                        )
-                    ],
-                ),
-                self._section(
-                    "设备",
-                    [
-                        self._mini_device_list(
-                            payload["devices"], include_heading=False
-                        )
-                    ],
-                ),
-            ],
-            [
-                self._section(
-                    "平台自监控",
-                    [
-                        self._platform_health_card(
-                            dict(payload.get("platform_health", {}) or {})
-                        )
-                    ],
-                ),
-                self._section(
-                    "后台巡检",
-                    [
-                        self._runner_status_card(
-                            dict(payload.get("runner", {}) or {}), include_link=True
-                        )
-                    ],
-                ),
-            ],
-            [
-                self._section(
-                    "最近性能采样",
-                    [
-                        self._performance_home_summary_card(
-                            dict(payload.get("performance", {}) or {})
-                        )
-                    ],
-                ),
-                self._section(
-                    "最近 Run",
-                    [
-                        self._mini_run_list(payload["runs"], include_heading=False),
-                    ],
-                ),
-                self._section(
-                    "Top Issue",
-                    [
-                        self._mini_issue_list(
-                            payload["issues"], include_heading=False
-                        ),
-                    ],
-                ),
-                self._section(
-                    "平台状态",
-                    [
-                        f"<p>最近生成时间：{escape(str(payload['generated_at']))}</p>",
-                        f"<p>{escape(self._sync_hint(payload.get('device_sync')))}</p>",
-                    ],
-                ),
-            ],
+        runner_status = str(summary.get("runner_status", "missing") or "missing")
+        device_count = int(summary.get("device_count", 0) or 0)
+        online_count = int(summary.get("online_device_count", 0) or 0)
+        schedulable_count = int(summary.get("schedulable_device_count", 0) or 0)
+        failed_run_count = int(summary.get("failed_run_count", 0) or 0)
+        issue_count = int(summary.get("top_issue_count", 0) or 0)
+        health_fail_count = int(summary.get("platform_health_fail_count", 0) or 0)
+        runner = dict(payload.get("runner", {}) or {})
+        runner_tone = self._runner_home_metric_tone(kind="status", runner=runner)
+        latest_daily_report = dict(runner.get("latest_daily_report", {}) or {})
+        latest_weekly_report = dict(runner.get("latest_weekly_report", {}) or {})
+        last_patrol = dict(runner.get("last_patrol", {}) or {})
+        runner_anomaly_count = sum(
+            int(value or 0)
+            for value in (
+                latest_daily_report.get("failed_round_count", 0),
+                latest_daily_report.get("quarantined_device_count", 0),
+                latest_weekly_report.get("failed_round_count", 0),
+                latest_weekly_report.get("quarantined_device_count", 0),
+                last_patrol.get("quarantined_device_count", 0),
+            )
+        )
+
+        health_tone = (
+            "ok"
+            if health_status.lower() in {"ok", "healthy", "pass", "passed"}
+            else "danger"
+            if health_fail_count > 0
+            or health_status.lower() in {"failed", "error", "critical"}
+            else "warning"
+        )
+        summary_items = [
+            ("平台健康", self._home_status_label(health_status), health_tone),
+            (
+                "在线设备",
+                f"{online_count} / {device_count}",
+                "ok" if online_count else "warning",
+            ),
+            ("可调度设备", schedulable_count, "ok" if schedulable_count else "warning"),
+            ("最近失败 Run", failed_run_count, "danger" if failed_run_count else "ok"),
+            ("活跃问题", issue_count, "warning" if issue_count else "ok"),
+            (
+                "巡检进程",
+                self._home_status_label(runner_status),
+                runner_tone or "ok",
+            ),
         ]
-        baseline_section = self._section(
-            "准入基线概览",
-            [self._baseline_cards(payload["baselines"])],
+        summary_html = (
+            "<section class='grid home-summary-grid'>"
+            + "".join(
+                portal_renderers.metric_card(label, value, tone=tone)
+                for label, value, tone in summary_items
+            )
+            + "</section>"
+        )
+
+        if health_fail_count > 0:
+            priority_title = "平台健康检查存在失败"
+            priority_detail = (
+                f"{health_fail_count} 项检查失败，先处理平台自身依赖和运行状态。"
+            )
+            priority_tone = "danger"
+        elif runner_tone == "danger" or runner_anomaly_count > 0:
+            priority_title = "后台巡检存在异常"
+            priority_detail = "巡检状态、日报或周报中存在失败、陈旧锁或隔离设备。"
+            priority_tone = "danger"
+        elif device_count > 0 and schedulable_count == 0:
+            priority_title = "没有可调度设备"
+            priority_detail = f"当前识别到 {device_count} 台设备，但都不满足调度条件。"
+            priority_tone = "warning"
+        elif failed_run_count > 0:
+            priority_title = "最近执行存在失败"
+            priority_detail = f"最近记录中有 {failed_run_count} 条失败 Run，建议先查看失败实例和产物。"
+            priority_tone = "danger"
+        elif issue_count > 0:
+            priority_title = "存在待处理聚合问题"
+            priority_detail = f"问题中心当前聚合了 {issue_count} 类问题。"
+            priority_tone = "warning"
+        else:
+            priority_title = "关键运行面正常"
+            priority_detail = "平台健康、设备调度和最近执行未发现需要优先处理的异常。"
+            priority_tone = "ok"
+
+        priority_html = (
+            f"<section class='home-priority home-priority-{priority_tone}'>"
+            "<div class='home-priority-copy'><span>当前关注</span>"
+            f"<strong>{escape(priority_title)}</strong><small>{escape(priority_detail)}</small></div>"
+            "<div class='home-priority-actions'>"
+            "<a class='button' href='/tasks'>任务大厅</a>"
+            "<a class='button secondary' href='/device-pools'>设备池</a>"
+            "<a class='button secondary' href='/issues'>问题中心</a>"
+            "</div></section>"
+        )
+
+        operations_html = (
+            "<div class='home-operations-grid'>"
+            + self._home_list_panel(
+                "设备状态",
+                "/device-pools",
+                self._mini_device_list(payload["devices"], include_heading=False),
+            )
+            + self._home_list_panel(
+                "最近 Run",
+                "/runs",
+                self._mini_run_list(payload["runs"], include_heading=False),
+            )
+            + self._home_list_panel(
+                "高频问题",
+                "/issues",
+                self._mini_issue_list(payload["issues"], include_heading=False),
+            )
+            + "</div>"
+        )
+
+        performance_summary = dict(
+            dict(payload.get("performance", {}) or {}).get("summary", {}) or {}
+        )
+        performance_entries = list(
+            dict(payload.get("performance", {}) or {}).get("entries", []) or []
+        )
+        latest_performance = (
+            dict(performance_entries[0] or {}) if performance_entries else {}
+        )
+        backend_counts = dict(performance_summary.get("backend_counts", {}) or {})
+        backend_summary = (
+            ", ".join(
+                f"{key}={value}" for key, value in sorted(backend_counts.items())
+            )
+            or "暂无"
+        )
+        runner_alerts = (
+            self._runner_home_daily_report_notice(runner)
+            + self._runner_home_weekly_report_notice(runner)
+            + self._runner_home_action_notice(runner)
+        )
+        secondary_html = (
+            "<div class='home-secondary-grid'>"
+            "<section class='panel home-health-panel'><div class='home-panel-head'>"
+            "<h2>平台健康检查</h2><a href='/doctor'>诊断中心</a></div>"
+            + self._platform_health_card(dict(payload.get("platform_health", {}) or {}))
+            + "</section>"
+            "<section class='panel home-facts-panel'><div class='home-panel-head'>"
+            "<h2>运行概况</h2><a href='/runner'>巡检状态</a></div>"
+            "<div class='home-fact-grid'>"
+            f"<div><span>巡检状态</span><strong>{escape(self._home_status_label(runner_status))}</strong></div>"
+            f"<div><span>巡检轮次</span><strong>{escape(str(runner.get('cycle_count', 0) or 0))}</strong></div>"
+            f"<div><span>性能样本</span><strong>{escape(str(performance_summary.get('sample_count', 0) or 0))}</strong></div>"
+            f"<div><span>Trace</span><strong>{escape(str(performance_summary.get('trace_count', 0) or 0))}</strong></div>"
+            f"<div><span>日报轮次</span><strong>{escape(str(summary.get('runner_daily_report_round_count', 0) or 0))}</strong></div>"
+            f"<div><span>准入基线</span><strong>{escape(str(summary.get('baseline_count', 0) or 0))}</strong></div>"
+            "</div><div class='home-performance-line'><span>采样后端</span>"
+            f"<strong>{escape(backend_summary)}</strong>"
+            f"<small>{escape(str(latest_performance.get('summary_line', '') or '暂无最近采样'))}</small></div>"
+            "<details class='home-runner-alerts'><summary>巡检报告与建议</summary>"
+            + runner_alerts
+            + "</details><div class='home-facts-actions'><a href='/performance'>查看性能采样</a>"
+            f"<span>更新于 {escape(str(payload.get('generated_at', '') or 'n/a'))}</span></div></section>"
+            "</div>"
+        )
+
+        baseline_section = (
+            "<details class='panel home-baseline-details'><summary>准入基线"
+            f"<span>{escape(str(summary.get('baseline_count', 0) or 0))} 条</span></summary>"
+            + self._baseline_cards(payload["baselines"])
+            + "</details>"
         )
         body_html = (
             summary_html
-            + "<div class='home-dashboard-grid'>"
-            + "".join(
-                "<div class='home-dashboard-column'>" + "".join(column) + "</div>"
-                for column in dashboard_columns
-            )
-            + "</div>"
-            + "<div class='home-dashboard-wide'>"
+            + priority_html
+            + operations_html
+            + secondary_html
             + baseline_section
-            + "</div>"
         )
         return self._layout(
             "Web 首页",
-            "先把平台今天发生了什么、能不能跑、哪类问题最突出，直接放到一个入口里。",
+            "",
             body_html,
+        )
+
+    @staticmethod
+    def _home_status_label(value: str) -> str:
+        labels = {
+            "ok": "正常",
+            "healthy": "正常",
+            "passed": "通过",
+            "pass": "通过",
+            "running": "运行中",
+            "idle": "空闲",
+            "degraded": "需关注",
+            "warning": "需关注",
+            "warn": "需关注",
+            "failed": "失败",
+            "error": "异常",
+            "critical": "严重异常",
+            "missing": "未运行",
+            "unknown": "未知",
+        }
+        normalized = str(value or "unknown").strip().lower()
+        return labels.get(normalized, str(value or "未知"))
+
+    @staticmethod
+    def _home_list_panel(title: str, path: str, body: str) -> str:
+        return (
+            "<section class='panel home-list-panel'><div class='home-panel-head'>"
+            f"<h2>{escape(title)}</h2><a href='{escape(path, quote=True)}'>查看全部</a>"
+            f"</div>{body}</section>"
         )
 
     def _render_rules(self, payload: dict[str, Any]) -> str:
@@ -265,9 +370,19 @@ class CorePageMixin(DoctorPageMixin, LongRunTemplatesPageMixin, CoreJsonApiPageM
                         "Ready",
                         "ok" if summary.get("readiness_ok", False) else "blocked",
                     ),
-                    ("页面数", summary.get("page_count", 0)),
-                    ("API 数", summary.get("api_count", 0)),
                     ("可写动作", summary.get("write_action_count", 0)),
+                    (
+                        "远程访问",
+                        "enabled"
+                        if deployment.get("allow_remote_access", False)
+                        else "local only",
+                    ),
+                    (
+                        "身份解析",
+                        write_boundary.get(
+                            "write_identity_resolution", "server_resolved_identity"
+                        ),
+                    ),
                 ]
             ),
             "<section class='panel admin-list-panel'>"

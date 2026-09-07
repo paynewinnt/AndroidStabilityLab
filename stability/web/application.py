@@ -4,7 +4,10 @@ from typing import Mapping
 from urllib.parse import parse_qs, urlparse
 
 from stability.domain import AppError, normalize_app_error
-from stability.web.application_common import WebPortalApplication, bind_web_portal_application
+from stability.web.application_common import (
+    WebPortalApplication,
+    bind_web_portal_application,
+)
 from stability.web.request_context import (
     REQUIRED_TRUSTED_SSO_CLAIMS,
     TRUSTED_SSO_HEADERS,
@@ -19,37 +22,68 @@ from .application_helpers_integration import ApplicationIntegrationHelpersMixin
 from .application_identity import ApplicationIdentityMixin
 from .application_runtime import ApplicationRuntimeMixin
 from .feature_registry import dispatch_get, dispatch_post
-from .features.admission.actions import AdmissionActionsMixin as ApplicationIssueAdmissionActionsMixin
+from .features.admission.actions import (
+    AdmissionActionsMixin as ApplicationIssueAdmissionActionsMixin,
+)
 from .features.admission.page import (
     AdmissionRecordPageMixin as ApplicationAdmissionRecordPagesMixin,
     GoldenAdmissionPageMixin as ApplicationGoldenAdmissionPagesMixin,
     QualityPageMixin as ApplicationQualityPagesMixin,
 )
-from .features.admission.payload import AdmissionWorkflowPayloadMixin as ApplicationPayloadAdmissionReportsMixin
-from .features.collaboration.payload import CollaborationPayloadMixin as ApplicationPayloadCollaborationMixin
-from .features.core.admin_components import AdminComponentsMixin as ApplicationAdminComponentsMixin
+from .features.admission.payload import (
+    AdmissionWorkflowPayloadMixin as ApplicationPayloadAdmissionReportsMixin,
+)
+from .features.collaboration.payload import (
+    CollaborationPayloadMixin as ApplicationPayloadCollaborationMixin,
+)
+from .features.core.admin_components import (
+    AdminComponentsMixin as ApplicationAdminComponentsMixin,
+)
 from .features.core.help_page import HelpPageMixin as ApplicationHelpPagesMixin
 from .features.core.layout_page import LayoutPageMixin as ApplicationLayoutPagesMixin
 from .features.core.page import CorePageMixin as ApplicationCorePagesMixin
 from .features.core.payload import CorePayloadMixin as ApplicationPayloadCoreMixin
-from .features.devices.actions import DevicesActionsMixin as ApplicationDeviceActionsMixin
+from .features.devices.actions import (
+    DevicesActionsMixin as ApplicationDeviceActionsMixin,
+)
 from .features.devices.page import DevicesPageMixin as ApplicationDevicesPageMixin
-from .features.devices.payload import DevicesPayloadMixin as ApplicationPayloadDevicesMixin
-from .features.integration.actions import IntegrationActionsMixin as ApplicationIntegrationActionsMixin
-from .features.integration.page import IntegrationPageMixin as ApplicationIntegrationPageMixin
-from .features.integration.payload import IntegrationPayloadMixin as ApplicationPayloadQualityIntegrationMixin
-from .features.performance.issues_page import PerformanceIssuesPageMixin as ApplicationPerformanceIssuesPagesMixin
-from .features.performance.page import PerformancePageMixin as ApplicationPerformancePageMixin
-from .features.performance.payload import PerformancePayloadMixin as ApplicationPerformancePayloadMixin
-from .features.quick_adb.actions import QuickAdbActionsMixin as ApplicationQuickAdbActionsMixin
+from .features.devices.payload import (
+    DevicesPayloadMixin as ApplicationPayloadDevicesMixin,
+)
+from .features.integration.actions import (
+    IntegrationActionsMixin as ApplicationIntegrationActionsMixin,
+)
+from .features.integration.page import (
+    IntegrationPageMixin as ApplicationIntegrationPageMixin,
+)
+from .features.integration.payload import (
+    IntegrationPayloadMixin as ApplicationPayloadQualityIntegrationMixin,
+)
+from .features.performance.issues_page import (
+    PerformanceIssuesPageMixin as ApplicationPerformanceIssuesPagesMixin,
+)
+from .features.performance.page import (
+    PerformancePageMixin as ApplicationPerformancePageMixin,
+)
+from .features.performance.payload import (
+    PerformancePayloadMixin as ApplicationPerformancePayloadMixin,
+)
+from .features.performance.sample_index import PerformanceSampleIndex
+from .features.quick_adb.actions import (
+    QuickAdbActionsMixin as ApplicationQuickAdbActionsMixin,
+)
 from .features.quick_adb.page import QuickAdbPageMixin as ApplicationQuickAdbPageMixin
-from .features.quick_adb.payload import QuickAdbPayloadMixin as ApplicationQuickAdbPayloadMixin
+from .features.quick_adb.payload import (
+    QuickAdbPayloadMixin as ApplicationQuickAdbPayloadMixin,
+)
 from .features.runner.actions import RunnerActionsMixin as ApplicationRunnerActionsMixin
 from .features.runner.page import (
     RunnerCardsPageMixin as ApplicationRunnerCardsPagesMixin,
     RunnerPageMixin as ApplicationRunnerPagesMixin,
 )
-from .features.runner.payload import RunnerPayloadMixin as ApplicationPayloadWorkflowsMixin
+from .features.runner.payload import (
+    RunnerPayloadMixin as ApplicationPayloadWorkflowsMixin,
+)
 from .features.tasks.actions import TasksActionsMixin as ApplicationTaskActionsMixin
 from .features.tasks.page import (
     TaskDetailPageMixin as ApplicationTaskIntegrationPagesMixin,
@@ -107,6 +141,7 @@ class WebPortalApplication(
     def __init__(self, bundle: object, *, title: str = "Android Stability Lab") -> None:
         self._bundle = bundle
         self._title = title
+        self._performance_index = PerformanceSampleIndex()
 
     def handle_request(
         self,
@@ -134,6 +169,8 @@ class WebPortalApplication(
         wants_json = is_api_route(route)
 
         try:
+            if normalized_method == "GET" and route.startswith("/static/"):
+                return self._static_response(route.removeprefix("/static/"))
             form = self._request_payload(
                 method=normalized_method,
                 body=body or b"",
@@ -152,7 +189,9 @@ class WebPortalApplication(
             if normalized_method == "POST":
                 self._assert_no_identity_override_fields(form)
                 if route == "/tasks/actions/upload-apk":
-                    result = self._handle_apk_upload(body=body or b"", content_type=content_type)
+                    result = self._handle_apk_upload(
+                        body=body or b"", content_type=content_type
+                    )
                     return self._json_response(200, result)
                 response = dispatch_post(self, route, query, form, request_context)
             else:
@@ -161,28 +200,49 @@ class WebPortalApplication(
             if response is not None:
                 return response
             if wants_json:
-                return self._json_response(404, {"error": "API endpoint not found.", "path": route})
+                return self._json_response(
+                    404, {"error": "API endpoint not found.", "path": route}
+                )
             return self._html_response(404, self._render_not_found(route))
         except AppError as exc:
             error = exc.with_context(request_id=request_id)
             if wants_json:
-                return self._json_response(error.http_status, self._app_error_payload(error, path=route))
-            return self._html_response(error.http_status, self._render_error(route, f"{error.code}: {error.message}"))
+                return self._json_response(
+                    error.http_status, self._app_error_payload(error, path=route)
+                )
+            return self._html_response(
+                error.http_status,
+                self._render_error(route, f"{error.code}: {error.message}"),
+            )
         except PermissionError as exc:
             error = normalize_app_error(exc).with_context(request_id=request_id)
             if wants_json:
-                return self._json_response(error.http_status, self._app_error_payload(error, path=route))
-            return self._html_response(error.http_status, self._render_error(route, error.message))
+                return self._json_response(
+                    error.http_status, self._app_error_payload(error, path=route)
+                )
+            return self._html_response(
+                error.http_status, self._render_error(route, error.message)
+            )
         except ValueError as exc:
             error = normalize_app_error(exc).with_context(request_id=request_id)
             if wants_json:
-                return self._json_response(error.http_status, self._app_error_payload(error, path=route))
-            return self._html_response(error.http_status, self._render_error(route, error.message))
-        except Exception as exc:  # pragma: no cover - defensive path for runtime failures
+                return self._json_response(
+                    error.http_status, self._app_error_payload(error, path=route)
+                )
+            return self._html_response(
+                error.http_status, self._render_error(route, error.message)
+            )
+        except (
+            Exception
+        ) as exc:  # pragma: no cover - defensive path for runtime failures
             error = normalize_app_error(exc).with_context(request_id=request_id)
             if wants_json:
-                return self._json_response(error.http_status, self._app_error_payload(error, path=route))
-            return self._html_response(error.http_status, self._render_error(route, error.message))
+                return self._json_response(
+                    error.http_status, self._app_error_payload(error, path=route)
+                )
+            return self._html_response(
+                error.http_status, self._render_error(route, error.message)
+            )
 
 
 bind_web_portal_application(WebPortalApplication)

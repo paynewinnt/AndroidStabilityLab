@@ -19,8 +19,14 @@ class AdminComponentsMixin:
         return ""
 
     @staticmethod
-    def _admin_summary_strip(items: Sequence[tuple[str, Any]], *, compact: bool = True) -> str:
-        class_name = "admin-summary-strip admin-summary-compact" if compact else "admin-summary-strip"
+    def _admin_summary_strip(
+        items: Sequence[tuple[str, Any]], *, compact: bool = True
+    ) -> str:
+        class_name = (
+            "admin-summary-strip admin-summary-compact"
+            if compact
+            else "admin-summary-strip"
+        )
         cells = "".join(
             "<span class='admin-summary-item'>"
             f"<small>{escape(str(label))}</small>"
@@ -52,7 +58,9 @@ class AdminComponentsMixin:
                 for option in list(field.get("options", []) or []):
                     if isinstance(option, Mapping):
                         option_value = str(option.get("value", "") or "")
-                        option_label = str(option.get("label", option_value) or option_value)
+                        option_label = str(
+                            option.get("label", option_value) or option_value
+                        )
                     else:
                         option_value = str(option)
                         option_label = str(option)
@@ -66,7 +74,9 @@ class AdminComponentsMixin:
                     f"<input type='{escape(field_type, quote=True)}' name='{escape(name, quote=True)}' "
                     f"value='{escape(value, quote=True)}' placeholder='{escape(placeholder, quote=True)}' />"
                 )
-            safe_name = "".join(ch if ch.isalnum() or ch in {"-", "_"} else "-" for ch in name)
+            safe_name = "".join(
+                ch if ch.isalnum() or ch in {"-", "_"} else "-" for ch in name
+            )
             wide_names = {
                 "keyword",
                 "package_name",
@@ -82,9 +92,7 @@ class AdminComponentsMixin:
                 field_classes.append("admin-filter-field-wide")
             rendered_fields.append(
                 f"<label class='{escape(' '.join(field_classes), quote=True)}'>"
-                f"<span>{escape(label)}</span>"
-                + control
-                + "</label>"
+                f"<span>{escape(label)}</span>" + control + "</label>"
             )
         hidden_inputs = "".join(
             f"<input type='hidden' name='{escape(str(key), quote=True)}' value='{escape(str(value), quote=True)}' />"
@@ -134,11 +142,19 @@ class AdminComponentsMixin:
             + column_button
             + "</div>"
             + "</div>"
-            + (AdminComponentsMixin._admin_column_settings(table_id=table_id, columns=columns) if table_id and columns else "")
+            + (
+                AdminComponentsMixin._admin_column_settings(
+                    table_id=table_id, columns=columns
+                )
+                if table_id and columns
+                else ""
+            )
         )
 
     @staticmethod
-    def _admin_column_settings(*, table_id: str, columns: Sequence[Mapping[str, Any]]) -> str:
+    def _admin_column_settings(
+        *, table_id: str, columns: Sequence[Mapping[str, Any]]
+    ) -> str:
         toggles = []
         for column in columns:
             key = str(column.get("key", "") or "").strip()
@@ -194,20 +210,21 @@ class AdminComponentsMixin:
         return (
             f"<div class='admin-table-wrap'><table id='{escape(table_id, quote=True)}' class='admin-table'>"
             f"<thead><tr>{header}</tr></thead>"
-            "<tbody>"
-            + "".join(body_rows)
-            + "</tbody></table></div>"
+            "<tbody>" + "".join(body_rows) + "</tbody></table></div>"
         )
 
     @staticmethod
-    def _admin_drawer(drawer_id: str, title: str, body: str, *, footer: str = "") -> str:
+    def _admin_drawer(
+        drawer_id: str, title: str, body: str, *, footer: str = ""
+    ) -> str:
         return (
             f"<aside id='{escape(drawer_id, quote=True)}' class='admin-drawer' aria-hidden='true'>"
             "<div class='admin-drawer-backdrop' data-admin-drawer-close='1'></div>"
             "<div class='admin-drawer-panel' role='dialog' aria-modal='true'>"
             "<div class='admin-drawer-header'>"
             f"<h3>{escape(title)}</h3>"
-            "<button type='button' class='admin-drawer-close' data-admin-drawer-close='1' aria-label='关闭抽屉'>x</button>"
+            "<button type='button' class='admin-drawer-close icon-button' data-admin-drawer-close='1' "
+            "aria-label='关闭抽屉' title='关闭'><i data-lucide='x' aria-hidden='true'></i></button>"
             "</div>"
             "<div class='admin-drawer-body'>"
             + body
@@ -217,7 +234,9 @@ class AdminComponentsMixin:
         )
 
     @staticmethod
-    def _admin_drawer_button(label: str, drawer_id: str, *, class_name: str = "link-button") -> str:
+    def _admin_drawer_button(
+        label: str, drawer_id: str, *, class_name: str = "link-button"
+    ) -> str:
         return (
             f"<button type='button' class='{escape(class_name, quote=True)}' "
             f"data-admin-drawer-target='{escape(drawer_id, quote=True)}'>{escape(label)}</button>"
@@ -237,7 +256,13 @@ class AdminComponentsMixin:
         total = max(int(total or 0), 0)
         page_count = max(ceil(total / page_size), 1)
 
-        def link(label: str, target_page: int, *, disabled: bool = False, active: bool = False) -> str:
+        def link(
+            label: str,
+            target_page: int,
+            *,
+            disabled: bool = False,
+            active: bool = False,
+        ) -> str:
             if disabled:
                 return f"<span class='admin-page-link disabled'>{escape(label)}</span>"
             params = {
@@ -255,15 +280,16 @@ class AdminComponentsMixin:
         window_end = min(page_count, page + 2)
         links = [
             link("上一页", page - 1, disabled=page <= 1),
-            *(link(str(index), index, active=index == page) for index in range(window_start, window_end + 1)),
+            *(
+                link(str(index), index, active=index == page)
+                for index in range(window_start, window_end + 1)
+            ),
             link("下一页", page + 1, disabled=page >= page_count),
         ]
         return (
             "<div class='admin-pagination'>"
             f"<span>共 {total} 条 / 第 {page} 页 / 共 {page_count} 页</span>"
-            "<div class='admin-page-links'>"
-            + "".join(links)
-            + "</div></div>"
+            "<div class='admin-page-links'>" + "".join(links) + "</div></div>"
         )
 
     @staticmethod

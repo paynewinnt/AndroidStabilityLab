@@ -6,31 +6,69 @@ from urllib.parse import quote
 
 
 def sidebar_nav(page_title: str) -> str:
-    links = [
-        ("首页", "/", "首页", "首"),
-        ("平台说明", "/platform", "平台说明", "平"),
-        ("诊断中心", "/doctor", "诊断中心", "诊"),
-        ("设备池", "/device-pools", "设备池", "设"),
-        ("快捷 ADB", "/quick-adb", "快捷 ADB", "ADB"),
-        ("任务大厅", "/tasks", "任务大厅", "任"),
-        ("Run 列表", "/runs", "Run 列表", "Run"),
-        ("长稳模板", "/long-run-templates", "长稳运行模板", "长"),
-        ("巡检状态", "/runner", "巡检状态", "巡"),
-        ("性能采样", "/performance", "性能采样", "性"),
-        ("产物中心", "/artifacts", "产物中心", "产"),
-        ("问题中心", "/issues", "问题中心", "问"),
-        ("集成 Outbox", "/integration", "集成 Outbox", "Out"),
-        ("Golden Suite", "/goldens", "Golden Suite", "GS"),
-        ("准入中心", "/admission", "准入中心", "准"),
-        ("规则中心", "/rules", "规则中心", "规"),
-        ("接口中心", "/json-api", "JSON API", "API"),
+    groups = [
+        (
+            "概览",
+            [
+                ("首页", "/", ("首页", "Web 首页"), "home"),
+                ("平台说明", "/platform", ("平台说明",), "info"),
+                ("诊断中心", "/doctor", ("诊断中心",), "stethoscope"),
+            ],
+        ),
+        (
+            "执行",
+            [
+                ("设备池", "/device-pools", ("设备池",), "smartphone"),
+                ("快捷 ADB", "/quick-adb", ("快捷 ADB",), "terminal-square"),
+                ("任务大厅", "/tasks", ("任务大厅",), "list-checks"),
+                ("Run 列表", "/runs", ("Run 列表",), "activity"),
+                (
+                    "长稳模板",
+                    "/long-run-templates",
+                    ("长稳模板", "长稳运行模板"),
+                    "clock-3",
+                ),
+                ("巡检状态", "/runner", ("巡检状态",), "radar"),
+            ],
+        ),
+        (
+            "分析",
+            [
+                ("性能采样", "/performance", ("性能采样",), "gauge"),
+                ("产物中心", "/artifacts", ("产物中心",), "package-open"),
+                ("问题中心", "/issues", ("问题中心",), "circle-alert"),
+            ],
+        ),
+        (
+            "治理",
+            [
+                ("集成 Outbox", "/integration", ("集成 Outbox",), "send"),
+                ("Golden Suite", "/goldens", ("Golden Suite",), "badge-check"),
+                ("准入中心", "/admission", ("准入中心",), "shield-check"),
+                ("规则中心", "/rules", ("规则中心",), "settings-2"),
+                ("接口中心", "/json-api", ("接口中心", "JSON API"), "braces"),
+            ],
+        ),
     ]
-    return "".join(
-        f"<a href='{escape(path, quote=True)}' title='{escape(label, quote=True)}' "
-        f"aria-label='{escape(label, quote=True)}' data-short='{escape(short, quote=True)}' "
-        f"class='{'active' if current_title == page_title else ''}'>{escape(label)}</a>"
-        for label, path, current_title, short in links
-    )
+    rendered_groups: list[str] = []
+    for group_label, links in groups:
+        rendered_links = []
+        for label, path, current_titles, icon in links:
+            active = page_title in current_titles
+            rendered_links.append(
+                f"<a href='{escape(path, quote=True)}' title='{escape(label, quote=True)}' "
+                f"aria-label='{escape(label, quote=True)}' class='{'active' if active else ''}'"
+                + (" aria-current='page'" if active else "")
+                + f"><i data-lucide='{escape(icon, quote=True)}' aria-hidden='true'></i>"
+                f"<span class='sidebar-nav-text'>{escape(label)}</span></a>"
+            )
+        rendered_groups.append(
+            "<section class='sidebar-nav-group'>"
+            f"<div class='sidebar-nav-label'>{escape(group_label)}</div>"
+            + "".join(rendered_links)
+            + "</section>"
+        )
+    return "".join(rendered_groups)
 
 
 def performance_help_modal(sections: Mapping[str, str]) -> str:
@@ -83,10 +121,11 @@ def metric_card(label: Any, value: Any, *, tone: str = "") -> str:
 
 
 def metric_grid(items: list[tuple[str, Any]], *, class_name: str = "grid") -> str:
-    return f"<section class='{escape(class_name, quote=True)}'>" + "".join(
-        metric_card(label, value)
-        for label, value in items
-    ) + "</section>"
+    return (
+        f"<section class='{escape(class_name, quote=True)}'>"
+        + "".join(metric_card(label, value) for label, value in items)
+        + "</section>"
+    )
 
 
 def section(title: str, blocks: list[str], *, section_id: str | None = None) -> str:
@@ -114,7 +153,9 @@ def notice(message: str, *, tone: str = "info") -> str:
 
 
 def artifact_links(title: str, items: list[tuple[str, Any]]) -> str:
-    links = [inline_link(label, path) for label, path in items if str(path or "").strip()]
+    links = [
+        inline_link(label, path) for label, path in items if str(path or "").strip()
+    ]
     if not links:
         return ""
     return (
@@ -157,7 +198,9 @@ def inline_link(label: str, path: Any) -> str:
 
 def sync_hint(sync_payload: dict[str, Any] | None) -> str:
     if not sync_payload:
-        return "设备信息来自当前持久化快照。需要刷新时，可在 URL 后追加 ?sync_devices=1。"
+        return (
+            "设备信息来自当前持久化快照。需要刷新时，可在 URL 后追加 ?sync_devices=1。"
+        )
     return (
         "本次页面已经同步设备注册表："
         f"scanned={sync_payload.get('scanned_count', 0)}, "

@@ -4,15 +4,20 @@ import json
 import mimetypes
 from pathlib import Path
 from typing import Any
+
 from stability.domain import AppError
+
+from .assets import resolve_web_static_path
 
 
 class ApplicationResponseMixin:
     @staticmethod
     def _json_response(status: int, payload: dict[str, Any]) -> tuple[int, str, bytes]:
-        return status, "application/json; charset=utf-8", json.dumps(
-            payload, ensure_ascii=False, indent=2
-        ).encode("utf-8")
+        return (
+            status,
+            "application/json; charset=utf-8",
+            json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"),
+        )
 
     @staticmethod
     def _html_response(status: int, html: str) -> tuple[int, str, bytes]:
@@ -49,6 +54,25 @@ class ApplicationResponseMixin:
         return 200, f"{content_type}; charset=utf-8", resolved.read_bytes()
 
     @staticmethod
+    def _static_response(path_value: str) -> tuple[int, str, bytes]:
+        try:
+            resolved = resolve_web_static_path(path_value)
+        except ValueError:
+            return 404, "text/plain; charset=utf-8", b"Static asset not found."
+        if not resolved.is_file():
+            return 404, "text/plain; charset=utf-8", b"Static asset not found."
+        content_type = (
+            mimetypes.guess_type(str(resolved))[0] or "application/octet-stream"
+        )
+        if content_type.startswith("text/") or content_type in {
+            "application/javascript",
+            "application/json",
+            "image/svg+xml",
+        }:
+            content_type = f"{content_type}; charset=utf-8"
+        return 200, content_type, resolved.read_bytes()
+
+    @staticmethod
     def _required_query_value(query: dict[str, list[str]], key: str) -> str:
         values = query.get(key, [])
         if not values or not str(values[0]).strip():
@@ -77,7 +101,7 @@ class ApplicationResponseMixin:
                 "img-src 'self' data:; "
                 "object-src 'none'; "
                 "style-src 'self' 'unsafe-inline'; "
-                "script-src 'self' 'unsafe-inline'; "
+                "script-src 'self'; "
                 "connect-src 'self'"
             ),
         }
@@ -92,5 +116,7 @@ class ApplicationResponseMixin:
         try:
             resolved.relative_to(root)
         except ValueError as exc:
-            raise ValueError(f"Portal file path is outside workspace: {resolved}") from exc
+            raise ValueError(
+                f"Portal file path is outside workspace: {resolved}"
+            ) from exc
         return resolved

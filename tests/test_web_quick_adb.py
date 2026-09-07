@@ -17,8 +17,14 @@ class WebQuickAdbTest(unittest.TestCase):
 
         status, content_type, body = app.handle_request("/quick-adb")
         html = body.decode("utf-8")
+        script_status, script_type, script_body = app.handle_request(
+            "/static/portal.js"
+        )
+        script = script_body.decode("utf-8")
         self.assertEqual(status, 200)
         self.assertIn("text/html", content_type)
+        self.assertEqual(script_status, 200)
+        self.assertIn("javascript", script_type)
         self.assertIn("快捷 ADB", html)
         self.assertIn("全部链路", html)
         self.assertIn("href='/quick-adb'", html)
@@ -42,17 +48,17 @@ class WebQuickAdbTest(unittest.TestCase):
         self.assertIn("当前已选包名", html)
         self.assertIn("尚未选择设备", html)
         self.assertIn("尚未选择包名", html)
-        self.assertIn("renderQuickAdbSelectedDevices", html)
-        self.assertIn("renderQuickAdbSelectedPackages", html)
-        self.assertIn("quickAdbPackageStorageKey", html)
-        self.assertIn("asl.quickAdb.selectedPackages.v1", html)
-        self.assertIn("restoreQuickAdbPackages", html)
-        self.assertIn("persistQuickAdbPackages", html)
-        self.assertIn("scheduleAdminFilterSubmit", html)
-        self.assertIn("target.closest('.admin-filter-bar')", html)
-        self.assertIn("const actionPreviewLinkSelector='[data-action-preview-link][href]'", html)
-        self.assertNotIn(".admin-table-actions a[href],.task-row-actions a[href]", html)
-        self.assertIn("/api/quick-adb/packages", html)
+        self.assertIn("renderQuickAdbSelectedDevices", script)
+        self.assertIn("renderQuickAdbSelectedPackages", script)
+        self.assertIn("quickAdbPackageStorageKey", script)
+        self.assertIn("asl.quickAdb.selectedPackages.v1", script)
+        self.assertIn("restoreQuickAdbPackages", script)
+        self.assertIn("persistQuickAdbPackages", script)
+        self.assertIn("scheduleAdminFilterSubmit", script)
+        self.assertIn("target.closest('.admin-filter-bar')", script)
+        self.assertIn("const actionPreviewLinkSelector='[data-action-preview-link][href]'", script)
+        self.assertNotIn(".admin-table-actions a[href],.task-row-actions a[href]", script)
+        self.assertIn("/api/quick-adb/packages", script)
         self.assertIn("data-quick-adb-package-target", html)
         self.assertIn("class='quick-adb-package-help'", html)
         self.assertIn("Package 参数说明", html)
@@ -229,8 +235,14 @@ class WebQuickAdbTest(unittest.TestCase):
             )
 
         html = body.decode("utf-8")
+        style_status, style_type, style_body = app.handle_request(
+            "/static/portal.css"
+        )
+        style = style_body.decode("utf-8")
         self.assertEqual(status, 200)
         self.assertIn("text/html", content_type)
+        self.assertEqual(style_status, 200)
+        self.assertIn("text/css", style_type)
         self.assertIn("quick-adb-result-modal is-open", html)
         self.assertIn("ADB 执行结果 - Kernel Uptime", html)
         self.assertIn("uptime output", html)
@@ -243,9 +255,9 @@ class WebQuickAdbTest(unittest.TestCase):
         self.assertNotIn("<h3>stderr</h3>", html)
         self.assertIn(
             ".quick-adb-result-modal .task-modal-dialog{width:min(1360px,96vw);height:auto;max-height:90vh}",
-            html,
+            style,
         )
-        self.assertIn(".quick-adb-package-panel{grid-row:2;align-self:start}", html)
+        self.assertIn(".quick-adb-package-panel{grid-row:2;align-self:start}", style)
         self.assertNotIn("<h2>执行结果</h2>", html)
 
     def test_quick_adb_result_modal_renders_non_empty_stderr(self) -> None:
@@ -328,17 +340,23 @@ class WebQuickAdbTest(unittest.TestCase):
             )
 
         html = body.decode("utf-8")
+        script_status, script_type, script_body = app.handle_request(
+            "/static/portal.js"
+        )
+        script = script_body.decode("utf-8")
         self.assertEqual(status, 200)
         self.assertIn("text/html", content_type)
+        self.assertEqual(script_status, 200)
+        self.assertIn("javascript", script_type)
         self.assertIn("quick-adb-result-modal is-open", html)
         self.assertIn("<option value='com.example.one' selected>com.example.one [已选择]</option>", html)
         self.assertIn("<option value='com.example.two' selected>com.example.two [已选择]</option>", html)
         self.assertIn("<span class='quick-adb-package-chip'>com.example.one</span>", html)
         self.assertIn("<span class='quick-adb-package-chip'>com.example.two</span>", html)
         self.assertIn("<span>2 个</span>", html)
-        self.assertIn("quickAdbSelectedPackages", html)
+        self.assertIn("quickAdbSelectedPackages", script)
         self.assertIn("quick-adb-selected-packages", html)
-        self.assertIn("已选包名会在刷新后保留", html)
+        self.assertIn("已选包名会在刷新后保留", script)
 
     def test_quick_adb_html_execute_missing_package_stays_on_page(self) -> None:
         app = WebPortalApplication(web_portal_helpers.bundle())

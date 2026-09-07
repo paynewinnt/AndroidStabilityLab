@@ -151,6 +151,7 @@ class RuleChangeCandidate:
     diffs: Sequence[RuleDiffEntry] = field(default_factory=tuple)
     approvals: Sequence[RuleApprovalRecord] = field(default_factory=tuple)
     required_approvals: int = 1
+    base_checksum: str = ""
 
 
 @dataclass(frozen=True)

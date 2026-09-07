@@ -21,6 +21,11 @@ class DeliveryMixin:
         event_types: Sequence[str] = (),
         now: datetime | None = None,
     ) -> dict[str, Any]:
+        with self._delivery_lock(webhook_name.strip()):
+            return self._deliver_pending_events_locked(webhook_name=webhook_name, limit=limit, event_types=event_types, now=now)
+
+    def _deliver_pending_events_locked(self, *, webhook_name: str, limit: int, event_types: Sequence[str],
+                                      now: datetime | None) -> dict[str, Any]:
         target_name = webhook_name.strip()
         if not target_name:
             raise ValueError("webhook_name is required.")
@@ -34,7 +39,6 @@ class DeliveryMixin:
             raise ValueError(f"Webhook '{target_name}' is not registered.")
 
         registry = self._load_event_registry()
-        updated_registry: list[dict[str, Any]] = []
         delivered_event_ids: list[str] = []
         alert_event_ids: list[str] = []
         deduplicated = 0
@@ -45,10 +49,9 @@ class DeliveryMixin:
         skipped = 0
         dead_lettered = 0
         alerts_emitted = 0
-        emitted_events: list[IntegrationOutboxEvent] = []
         delivery_receipt_ids: list[str] = []
         for raw_event in registry:
-            event = self._event_from_payload(raw_event)
+            event = self._event_for_webhook(raw_event, target_name)
             if (
                 not allowed_event_types or event.event_type in allowed_event_types
             ) and self._webhook_accepts_event(webhook, event) and self._has_delivered_receipt(
@@ -60,20 +63,15 @@ class DeliveryMixin:
                 latest_receipt = next(reversed(tuple(event.consumer_receipts or ())), None)
                 if latest_receipt is not None:
                     delivery_receipt_ids.append(str(getattr(latest_receipt, "receipt_id", "") or ""))
-                updated_registry.append(self._event_payload(event))
                 continue
             if limit > 0 and attempted >= limit:
-                updated_registry.append(self._event_payload(event))
                 continue
             if allowed_event_types and event.event_type not in allowed_event_types:
-                updated_registry.append(self._event_payload(event))
                 continue
             if not self._is_due_for_delivery(event, current_time):
-                updated_registry.append(self._event_payload(event))
                 continue
             if not self._webhook_accepts_event(webhook, event):
                 skipped += 1
-                updated_registry.append(self._event_payload(event))
                 continue
             attempted += 1
             delivered_event, alert_event = self._deliver_event_to_webhook(
@@ -82,16 +80,20 @@ class DeliveryMixin:
                 current_time=current_time,
             )
             if alert_event is not None:
+                alert_event = replace(
+                    alert_event,
+                    payload={**dict(alert_event.payload), "webhook_name": target_name},
+                    audit_source={**dict(alert_event.audit_source), "webhook_name": target_name},
+                )
                 delivered_event = replace(
                     delivered_event,
                     alert_status="emitted",
                     alert_count=int(delivered_event.alert_count) + 1,
                     last_alert_at=current_time,
                 )
-                emitted_events.append(alert_event)
                 alert_event_ids.append(alert_event.event_id)
                 alerts_emitted += 1
-            updated_registry.append(self._event_payload(delivered_event))
+            self._store_event_delivery(delivered_event, webhook_name=target_name, alert_event=alert_event)
             if delivered_event.delivery_status == "delivered":
                 delivered += 1
                 delivered_event_ids.append(delivered_event.event_id)
@@ -106,9 +108,6 @@ class DeliveryMixin:
                     dead_lettered += 1
         delivery_receipt_ids = [item for item in delivery_receipt_ids if item]
         receipt_count = len(delivery_receipt_ids)
-        if emitted_events:
-            updated_registry.extend(self._event_payload(item) for item in emitted_events)
-        self._save_registry(self._events_path, updated_registry)
         return {
             "webhook_name": target_name,
             "attempted_count": attempted,
@@ -126,8 +125,9 @@ class DeliveryMixin:
             "alert_event_ids": alert_event_ids,
             "remaining_pending_count": sum(
                 1
-                for item in updated_registry
-                if str(item.get("delivery_status", "") or "pending") in {"pending", "retry_pending"}
+                for item in self._load_event_registry()
+                if self._event_for_webhook(item, target_name).delivery_status in {"pending", "retry_pending"}
+                and self._webhook_accepts_event(webhook, self._event_from_payload(item))
             ),
         }
 
@@ -174,17 +174,13 @@ class DeliveryMixin:
             if not event_type_filter or str(item.get("event_type", "") or "") in event_type_filter
         ]
         if webhook_names:
-            receipt_event_ids = {
-                receipt.event_id
-                for event in events
-                for receipt in (event.consumer_receipts or ())
-                if receipt.webhook_name in webhook_names
-            }
+            webhooks = [item for item in self.list_webhooks() if item.name in webhook_names]
             events = [
-                event
-                for event in events
-                if event.event_id in receipt_event_ids
-                or str(event.delivery_status or "pending") in {"pending", "retry_pending", "dead_letter", "failed"}
+                self._event_for_webhook(raw, webhook.name)
+                for raw in self._load_event_registry()
+                for webhook in webhooks
+                if (not event_type_filter or raw.get("event_type") in event_type_filter)
+                and self._webhook_accepts_event(webhook, self._event_from_payload(raw))
             ]
         total = len(events)
         delivered_events = [event for event in events if str(event.delivery_status or "") == "delivered"]

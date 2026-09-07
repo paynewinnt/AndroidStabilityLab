@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 
 from stability.app import DeviceService
+from stability.app.device_service_mapping import merge_descriptor
 from stability.domain import Device, DeviceAvailabilityState, DeviceConnectionState
 from stability.infrastructure.device_adapter import DeviceDescriptor, DeviceDiscoveryAdapter
 from stability.repositories import InMemoryDeviceRepository
@@ -38,7 +39,80 @@ class _ConnectDiscoveryAdapter(DeviceDiscoveryAdapter):
         return {"attempted": True, "success": True, "message": f"Successfully paired to {serial}"}
 
 
+class _RecoveringDiscoveryAdapter(DeviceDiscoveryAdapter):
+    def __init__(self, responses: list[list[DeviceDescriptor]]) -> None:
+        self._responses = responses
+        self.list_calls = 0
+        self.restart_calls = 0
+
+    def list_devices(self, include_unavailable: bool = False):
+        del include_unavailable
+        response_index = min(self.list_calls, len(self._responses) - 1)
+        self.list_calls += 1
+        return list(self._responses[response_index])
+
+    def get_device(self, serial: str):
+        del serial
+        return None
+
+    def restart_adb_server(self):
+        self.restart_calls += 1
+        return {"attempted": True, "success": True, "message": "ADB server restarted."}
+
+
 class DeviceServiceTeamPoolTest(unittest.TestCase):
+    def test_partial_descriptor_preserves_known_device_properties(self) -> None:
+        for status in ("offline", "unauthorized", "device"):
+            with self.subTest(status=status):
+                device = Device(
+                    device_id="device-1", serial="device-1", brand="Fixture", model="Phone",
+                    android_version="14", rom_version="v1", abi="arm64-v8a",
+                    metadata={"api_level": "34", "team": "qa"},
+                )
+                merge_descriptor(device, DeviceDescriptor(serial=device.serial, status=status))
+                self.assertEqual((device.brand, device.model, device.android_version, device.rom_version, device.abi),
+                                 ("Fixture", "Phone", "14", "v1", "arm64-v8a"))
+                self.assertEqual(device.metadata["api_level"], "34")
+                self.assertEqual(device.metadata["team"], "qa")
+                merge_descriptor(device, DeviceDescriptor(serial=device.serial, status="device", android_version="15"))
+                self.assertEqual(device.android_version, "15")
+
+    def test_explicit_refresh_recovers_empty_adb_scan_once(self) -> None:
+        repository = InMemoryDeviceRepository()
+        adapter = _RecoveringDiscoveryAdapter(
+            [
+                [],
+                [DeviceDescriptor(serial="device-1", status="device", model="Pixel")],
+            ]
+        )
+        service = DeviceService(repository=repository, discovery_adapter=adapter)
+
+        result = service.refresh_devices()
+
+        self.assertEqual(adapter.list_calls, 2)
+        self.assertEqual(adapter.restart_calls, 1)
+        self.assertEqual(result.scanned_count, 1)
+        self.assertEqual(result.discovery_attempt_count, 2)
+        self.assertTrue(result.adb_recovery_attempted)
+        self.assertTrue(result.adb_recovery_succeeded)
+        self.assertIsNotNone(repository.get("device-1"))
+
+    def test_background_sync_does_not_restart_adb_on_empty_scan(self) -> None:
+        adapter = _RecoveringDiscoveryAdapter(
+            [
+                [],
+                [DeviceDescriptor(serial="device-1", status="device", model="Pixel")],
+            ]
+        )
+        service = DeviceService(repository=InMemoryDeviceRepository(), discovery_adapter=adapter)
+
+        result = service.sync_devices()
+
+        self.assertEqual(adapter.list_calls, 1)
+        self.assertEqual(adapter.restart_calls, 0)
+        self.assertEqual(result.scanned_count, 0)
+        self.assertFalse(result.adb_recovery_attempted)
+
     def test_describe_device_profile_reads_team_scheduling_metadata(self) -> None:
         service = self._build_service(
             [

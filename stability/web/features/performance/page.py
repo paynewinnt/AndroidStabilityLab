@@ -13,7 +13,7 @@ class PerformancePageMixin:
         summary = dict(payload.get("summary", {}) or {})
         filters = dict(payload.get("filters", {}) or {})
         entries = list(payload.get("entries", []) or [])
-        all_entries = list(payload.get("all_entries", entries) or [])
+        all_entries = list(payload.get("all_entries") or entries)
         body = [
             self._admin_page_header(
                 "性能采样",
@@ -39,7 +39,7 @@ class PerformancePageMixin:
             ),
             self._performance_admin_filter_bar(filters),
             self._performance_admin_workspace(payload),
-            self._section("任务性能趋势", [self._performance_task_panels(all_entries)]),
+            self._section("最近任务性能趋势", [self._performance_lazy_task_panels(payload.get("trend_groups", []), filters)]),
             self._section("Backend 分布图", [self._performance_backend_chart(summary)]),
             "<details class='compact-details performance-risk-drawer'><summary>性能风险解释字段</summary>"
             + self._performance_risk_contract_card(list(payload.get("risk_detail_fields", []) or []))
@@ -57,6 +57,14 @@ class PerformancePageMixin:
             "这页不是实时仪表盘，而是把最近执行实例已经落盘的 monitoring snapshot 收口起来，方便先判断有没有采到、采到了什么、值不值得继续下钻。",
             "".join(body),
         )
+
+    def _render_performance_trend(self, payload: Mapping[str, Any]) -> str:
+        entries = list(payload.get("all_entries") or [])
+        body = "<section class='performance-trend-content'>"
+        body += self._performance_chart_panel(entries)
+        body += "<details class='performance-sample-drawer'><summary>查看具体性能数据</summary>"
+        body += self._performance_entry_cards(entries[:20]) + "</details></section>"
+        return self._layout("任务性能趋势图", "", body)
 
     def _performance_admin_filter_bar(self, filters: Mapping[str, Any]) -> str:
         return self._admin_filter_bar(

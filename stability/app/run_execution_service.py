@@ -220,6 +220,10 @@ class RunExecutionService(ExecutionLoopMixin, RetryHelpersMixin, MonitoringHelpe
         reason: str = "user_stopped",
     ) -> StoppedRunResult:
         """Request termination of a running or queued run and clean up device-side work."""
+        with self._lifecycle_lock:
+            return self._stop_run_locked(run_id, requested_by=requested_by, reason=reason)
+
+    def _stop_run_locked(self, run_id: str, *, requested_by: str, reason: str) -> StoppedRunResult:
         run = self._get_run(run_id)
         task = self._get_task(getattr(run, "task_definition_id", ""))
         instances = list(self._instance_repository.list_by_run(run_id))
@@ -227,11 +231,18 @@ class RunExecutionService(ExecutionLoopMixin, RetryHelpersMixin, MonitoringHelpe
             raise AppError.not_found(f"Run '{run_id}' does not contain any execution instances.")
 
         normalized_reason = str(reason or "user_stopped").strip() or "user_stopped"
-        self._request_stop(run_id)
-        cleanup_results = [
-            *self._request_active_scenario_stop(task=task, run=run, instances=instances),
-            *self._request_device_cleanup(task=task, run=run, instances=instances),
+        active_instances = [
+            instance for instance in instances
+            if self._instance_status(instance) in {"preparing", "running", "collecting", "stopping"}
         ]
+        if any(self._instance_status(item) not in {"success", "failed", "cancelled", "precheck_failed"} for item in instances):
+            self._request_stop(run_id)
+        cleanup_results = []
+        if active_instances:
+            cleanup_results = [
+                *self._request_active_scenario_stop(task=task, run=run, instances=active_instances),
+                *self._request_device_cleanup(task=task, run=run, instances=active_instances),
+            ]
 
         stopped_count = 0
         terminal_count = 0
@@ -248,14 +259,13 @@ class RunExecutionService(ExecutionLoopMixin, RetryHelpersMixin, MonitoringHelpe
                     "stop_cleanup_results": cleanup_results,
                 },
             }
-            with self._lifecycle_lock:
-                self._execution_service.cancel_instance(
-                    task,
-                    run,
-                    instance,
-                    exit_reason="user_stopped",
-                    summary=summary,
-                )
+            self._execution_service.cancel_instance(
+                task,
+                run,
+                instance,
+                exit_reason="user_stopped",
+                summary=summary,
+            )
             stopped_count += 1
 
         persisted_run = self._run_repository.get(run_id) or run
@@ -329,12 +339,13 @@ class RunExecutionService(ExecutionLoopMixin, RetryHelpersMixin, MonitoringHelpe
     ) -> list[dict[str, Any]]:
         runner = self._resolve_scenario_runner(task)
         stop_active_processes = getattr(runner, "stop_active_processes", None)
-        if stop_active_processes is None:
+        device_ids = self._run_device_ids(run, instances)
+        if stop_active_processes is None or not device_ids:
             return []
         try:
             return list(
                 stop_active_processes(
-                    device_ids=self._run_device_ids(run, instances),
+                    device_ids=device_ids,
                     package_name=self._task_package_name(task),
                 )
                 or []
@@ -417,10 +428,8 @@ class RunExecutionService(ExecutionLoopMixin, RetryHelpersMixin, MonitoringHelpe
 
     @staticmethod
     def _run_device_ids(run: TaskRunLike, instances: Sequence[ExecutionInstanceLike]) -> list[str]:
-        values = [
-            *(str(item or "") for item in list(getattr(run, "target_device_ids", ()) or ())),
-            *(str(getattr(instance, "device_id", "") or "") for instance in instances),
-        ]
+        del run
+        values = [str(getattr(instance, "device_id", "") or "") for instance in instances]
         return sorted({item.strip() for item in values if item.strip()})
 
     def _execute_instance(

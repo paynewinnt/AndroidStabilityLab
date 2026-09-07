@@ -1,10 +1,36 @@
 from __future__ import annotations
 
 from html import escape
+from math import ceil
 from typing import Any, Mapping
+from urllib.parse import urlencode
+
+
+PERFORMANCE_TREND_GROUP_LIMIT = 24
+PERFORMANCE_SAMPLE_PREVIEW_LIMIT = 20
 
 
 class PerformanceMetricsCardsMixin:
+    def _performance_lazy_task_panels(self, groups: list[dict[str, Any]], filters: Mapping[str, Any]) -> str:
+        if not groups:
+            return self._notice("最近没有可聚合的 monitoring snapshot。")
+        panels = []
+        for group in groups:
+            url = "/performance?" + urlencode({**filters, "view": "trend", "run_id": group["run_id"]})
+            href = escape(url, quote=True)
+            panels.append(
+                f"<details class='performance-task-panel performance-task-panel-compact' hx-get='{href}' "
+                "hx-trigger='toggle once' hx-target='find .performance-task-body' "
+                "hx-select='.performance-trend-content' hx-swap='innerHTML'>"
+                "<summary><span>"
+                f"<strong>{escape(str(group.get('task_name') or group['run_id']))}</strong>"
+                f"<em>{escape(str(group.get('package_name') or 'n/a'))} / samples={int(group['sample_count'])}</em>"
+                f"</span><b>{escape(str(group.get('captured_at') or ''))}</b></summary>"
+                f"<div class='performance-task-body performance-task-body-compact'><a href='{href}'>查看任务性能趋势图</a></div>"
+                "</details>"
+            )
+        return "<div class='performance-task-list'>" + "".join(panels) + "</div>"
+
     def _performance_route_link_new_tab(self, label: str, path: object) -> str:
         link_builder = getattr(self, "_route_link_new_tab", None)
         if callable(link_builder):
@@ -85,7 +111,7 @@ class PerformanceMetricsCardsMixin:
             charts.append(
                 "<article class='performance-chart-card'>"
                 f"<div class='performance-chart-head'><strong>{escape(label)}</strong><span>{escape(str(series[-1]['value']))}{escape(unit)}</span></div>"
-                + self._performance_line_svg(series, color=color)
+                + self._performance_line_svg(self._performance_chart_points(series), color=color)
                 + "<div class='performance-chart-axis'>"
                 f"<span>{escape(str(series[0]['label']))}</span>"
                 f"<span>{escape(str(series[-1]['label']))}</span>"
@@ -97,6 +123,21 @@ class PerformanceMetricsCardsMixin:
                 "最近样本里还没有 CPU / Memory / FPS / Battery 这类可绘制指标。"
             )
         return "<div class='performance-chart-grid'>" + "".join(charts) + "</div>"
+
+    @staticmethod
+    def _performance_chart_points(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if len(series) <= 512:
+            return series
+        # Keep bucket endpoints and extrema so short spikes survive chart reduction.
+        size = ceil(len(series) / 128)
+        points = []
+        for start in range(0, len(series), size):
+            bucket = series[start:start + size]
+            indices = {0, len(bucket) - 1,
+                       min(range(len(bucket)), key=lambda i: bucket[i]["value"]),
+                       max(range(len(bucket)), key=lambda i: bucket[i]["value"])}
+            points.extend(bucket[index] for index in sorted(indices))
+        return points
 
     def _performance_task_panels(self, items: list[dict[str, Any]]) -> str:
         if not items:
@@ -110,13 +151,14 @@ class PerformanceMetricsCardsMixin:
             key = f"{task_key}:{run_key}" if run_key else task_key
             groups.setdefault(key, []).append(item)
         panels = []
-        for group_items in sorted(
+        sorted_groups = sorted(
             groups.values(),
             key=lambda values: str(
                 values[0].get("captured_at", "") or values[0].get("run_created_at", "")
             ),
             reverse=True,
-        ):
+        )
+        for group_items in sorted_groups[:PERFORMANCE_TREND_GROUP_LIMIT]:
             latest = group_items[0]
             task_name = str(latest.get("task_name", "") or "unknown task")
             task_id = str(latest.get("task_id", "") or "")
@@ -141,7 +183,9 @@ class PerformanceMetricsCardsMixin:
                 if ordered_group_items
                 else "n/a"
             )
-            drawer_items = list(reversed(ordered_group_items))[:50]
+            drawer_items = list(reversed(ordered_group_items))[
+                :PERFORMANCE_SAMPLE_PREVIEW_LIMIT
+            ]
             panels.append(
                 "<details class='performance-task-panel performance-task-panel-compact'>"
                 "<summary>"

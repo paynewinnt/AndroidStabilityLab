@@ -184,6 +184,30 @@ class WebPerformanceTrendTest(unittest.TestCase):
         self.assertIn("Java Heap", html)
         self.assertIn("Trace", html)
 
+    def test_task_panels_limit_initial_trend_groups(self) -> None:
+        items = [
+            {
+                "run_id": f"run-{index:02d}",
+                "task_id": f"task-{index:02d}",
+                "task_name": f"Trend {index:02d}",
+                "package_name": "com.example.app",
+                "captured_at": f"2026-05-16 18:{index:02d}:00.000000",
+                "sample_index": index,
+                "backend": "adb_collector",
+                "metrics": {"cpu_usage": index},
+            }
+            for index in range(30)
+        ]
+
+        html = _ChartHarness()._performance_task_panels(items)
+
+        self.assertEqual(
+            html.count("performance-task-panel performance-task-panel-compact"),
+            24,
+        )
+        self.assertIn("Trend 29", html)
+        self.assertNotIn("Trend 00", html)
+
     def _build_detail(
         self,
         root: Path,

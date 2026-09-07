@@ -45,6 +45,15 @@ source .venv/bin/activate
 pip install -r requirements-dev.txt
 ```
 
+仅在修改 Web 样式、模板依赖或前端脚本时需要 Node.js：
+
+```bash
+npm install
+npm run build:web
+```
+
+构建结果写入 `assets/web/static/` 并随源码维护，正常启动 CLI、Web 门户和桌面应用不依赖 Node.js。
+
 ### 验证 CLI
 
 ```bash
@@ -180,6 +189,8 @@ PYTHONPATH=. ./.venv/bin/python -m stability.cli run-unattended-patrol-runner --
 
 ```text
 AndroidStabilityLab/
+├── assets/web/                # Web 模板、编译后的样式和本地浏览器依赖
+├── frontend/styles/           # Tailwind / Basecoat 样式源文件
 ├── stability/                 # 主系统包
 │   ├── app/                   # 应用服务
 │   ├── application/           # 编排层
@@ -199,6 +210,7 @@ AndroidStabilityLab/
 ├── runtime.example/           # 脱敏运行态示例说明
 ├── scripts/                   # smoke 和验收脚本
 ├── tests/                     # Python 测试
+├── package.json               # Web 静态资源构建入口和固定版本依赖
 ├── requirements.txt           # 运行依赖
 └── requirements-dev.txt       # 运行依赖加本地开发工具
 ```

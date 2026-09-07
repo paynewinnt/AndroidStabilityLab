@@ -15,6 +15,7 @@ Android Stability Lab is a local-first Python 3.12+ Android stability and ADB la
 
 - CLI help: `PYTHONPATH=. ./.venv/bin/python -m stability.cli --help`
 - Web portal: `PYTHONPATH=. ./.venv/bin/python -m stability.cli serve-web --host 127.0.0.1 --port 8030`
+- Web assets: `npm install`, then `npm run build:web`
 - Devices: `adb devices`, then `PYTHONPATH=. ./.venv/bin/python -m stability.cli list-devices --sync`
 - Unit tests: `PYTHONPATH=. ./.venv/bin/python -m unittest discover -s tests -v`
 - Focused pytest: `PYTHONPATH=. ./.venv/bin/python -m pytest tests/test_task_service.py`

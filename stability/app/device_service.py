@@ -49,12 +49,23 @@ class DeviceService:
         self,
         include_unavailable: bool = True,
         mark_missing_offline: bool = True,
+        *,
+        recover_adb_if_empty: bool = False,
     ) -> DeviceSyncResult:
         existing_devices = list(self._repository.list())
         existing_by_id = {device.device_id: device for device in existing_devices}
         existing_by_serial = {device.serial: device for device in existing_devices if device.serial}
 
         descriptors = self._discovery_adapter.list_devices(include_unavailable=include_unavailable)
+        recovery: Dict[str, Any] = {}
+        discovery_attempt_count = 1
+        if recover_adb_if_empty and not descriptors:
+            restart = getattr(self._discovery_adapter, "restart_adb_server", None)
+            if callable(restart):
+                recovery = dict(restart() or {})
+                if bool(recovery.get("attempted", False)):
+                    descriptors = self._discovery_adapter.list_devices(include_unavailable=include_unavailable)
+                    discovery_attempt_count = 2
         seen_ids = {descriptor.device_id for descriptor in descriptors}
         seen_serials = {descriptor.serial for descriptor in descriptors}
 
@@ -90,6 +101,22 @@ class DeviceService:
             updated=tuple(updated),
             refreshed=tuple(refreshed),
             marked_offline=tuple(marked_offline),
+            discovery_attempt_count=discovery_attempt_count,
+            adb_recovery_attempted=bool(recovery.get("attempted", False)),
+            adb_recovery_succeeded=bool(recovery.get("success", False)),
+            adb_recovery_message=str(recovery.get("message", "") or ""),
+        )
+
+    def refresh_devices(
+        self,
+        include_unavailable: bool = True,
+        mark_missing_offline: bool = True,
+    ) -> DeviceSyncResult:
+        """Run an explicit refresh and recover a stale ADB daemon on an empty scan."""
+        return self.sync_devices(
+            include_unavailable=include_unavailable,
+            mark_missing_offline=mark_missing_offline,
+            recover_adb_if_empty=True,
         )
 
     def sync_device(self, serial: str) -> Optional[Device]:

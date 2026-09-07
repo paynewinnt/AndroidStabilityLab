@@ -186,11 +186,20 @@ class DevicesPageMixin:
         )
         sync_line = ""
         if sync:
+            scanned_count = sync.get("scanned_count", sync.get("found", "n/a"))
+            updated_count = sync.get("updated_count", sync.get("updated_device_id", "n/a"))
+            recovery_text = ""
+            if bool(sync.get("adb_recovery_attempted", False)):
+                recovery_text = "，ADB 自动恢复" + ("成功" if bool(sync.get("adb_recovery_succeeded", False)) else "失败")
+            try:
+                has_devices = int(scanned_count or 0) > 0
+            except (TypeError, ValueError):
+                has_devices = False
+            tone = "ok" if has_devices else "warning"
             sync_line = (
-                "<div class='notice ok'>最近刷新："
-                f"mode={escape(str(sync.get('mode', '') or ''))} "
-                f"scanned={escape(str(sync.get('scanned_count', sync.get('found', 'n/a'))))} "
-                f"updated={escape(str(sync.get('updated_count', sync.get('updated_device_id', 'n/a'))))}"
+                f"<div class='notice {tone}'>最近刷新：发现 "
+                f"{escape(str(scanned_count))} 台，更新 {escape(str(updated_count))} 台"
+                f"{escape(recovery_text)}"
                 "</div>"
             )
         return (

@@ -138,6 +138,7 @@ class MonitoringPayloadMixin:
         entry_limit: int,
         max_run_window_seconds: int | None = None,
         limit_entries: bool = True,
+        _run_details: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         service = getattr(self._bundle, "run_history_service", None)
         if service is None or not hasattr(service, "list_runs") or not hasattr(service, "get_run_detail"):
@@ -151,7 +152,8 @@ class MonitoringPayloadMixin:
                 },
                 "entries": [],
             }
-        runs = list(service.list_runs(limit=run_limit))
+        details_by_id = {str(item.get("run_id") or ""): item for item in (_run_details or [])}
+        runs = [{"run_id": key} for key in details_by_id] if _run_details is not None else list(service.list_runs(limit=run_limit))
         entries: list[dict[str, Any]] = []
         monitored_run_ids: set[str] = set()
         for run in runs:
@@ -159,7 +161,7 @@ class MonitoringPayloadMixin:
             if not run_id:
                 continue
             try:
-                detail = dict(service.get_run_detail(run_id))
+                detail = dict(details_by_id[run_id] if _run_details is not None else service.get_run_detail(run_id))
             except Exception:
                 continue
             task = dict(detail.get("task", {}) or {})

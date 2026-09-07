@@ -23,7 +23,9 @@ def _generated_at_now() -> str:
 
 class TaskFormsMixin:
     def _task_create_form(self, payload: Mapping[str, Any]) -> str:
-        return self._long_run_task_create_form(payload) + self._standard_task_create_form(payload)
+        return self._long_run_task_create_form(
+            payload
+        ) + self._standard_task_create_form(payload)
 
     def _task_operation_launcher(self, payload: Mapping[str, Any]) -> str:
         defaults = dict(payload.get("operation_defaults", {}) or {})
@@ -36,19 +38,43 @@ class TaskFormsMixin:
         return (
             "<div class='task-operation-hub'>"
             "<div class='task-operation-buttons'>"
-            + self._task_modal_button("创建长稳任务", "long-run-task", "配置长稳模板、轮转、补位、监控和日报/周报。")
-            + self._task_modal_button("创建任务", "standard-task", "创建一次性或调试用 Task，不自动写入无人值守配置。")
-            + self._task_modal_button("创建 Run", "create-run", "基于已有任务生成一次具体执行批次。")
-            + self._task_modal_button("执行 Run", "execute-run", "选择监控 backend、并发、重试并开始执行。")
-            + self._task_modal_button("归档 / 隐藏", "delete-task-run", "不物理删除，只从默认列表隐藏并记录审计事件。")
+            + self._task_modal_button(
+                "创建长稳任务",
+                "long-run-task",
+                "配置长稳模板、轮转、补位、监控和日报/周报。",
+            )
+            + self._task_modal_button(
+                "创建任务",
+                "standard-task",
+                "创建一次性或调试用 Task，不自动写入无人值守配置。",
+            )
+            + self._task_modal_button(
+                "创建 Run", "create-run", "基于已有任务生成一次具体执行批次。"
+            )
+            + self._task_modal_button(
+                "执行 Run", "execute-run", "选择监控 backend、并发、重试并开始执行。"
+            )
+            + self._task_modal_button(
+                "归档 / 隐藏",
+                "delete-task-run",
+                "不物理删除，只从默认列表隐藏并记录审计事件。",
+            )
             + "</div>"
             "<div class='task-operation-note'>任务列表现在是主入口；Run 创建、执行和停止也可以直接从每个任务行打开。</div>"
             "</div>"
             + auto_open_marker
-            + self._task_modal("long-run-task", "创建长稳任务", self._long_run_task_create_form(payload))
-            + self._task_modal("standard-task", "创建任务", self._standard_task_create_form(payload))
+            + self._task_modal(
+                "long-run-task",
+                "创建长稳任务",
+                self._long_run_task_create_form(payload),
+            )
+            + self._task_modal(
+                "standard-task", "创建任务", self._standard_task_create_form(payload)
+            )
             + self._task_modal("create-run", "创建 Run", self._run_create_form(payload))
-            + self._task_modal("execute-run", "执行 Run", self._run_execute_form(payload))
+            + self._task_modal(
+                "execute-run", "执行 Run", self._run_execute_form(payload)
+            )
             + self._task_modal(
                 "delete-task-run",
                 "归档 / 隐藏",
@@ -77,7 +103,8 @@ class TaskFormsMixin:
             "<div class='task-modal-dialog' role='dialog' aria-modal='true'>"
             "<div class='task-modal-header'>"
             f"<h3>{escape(title)}</h3>"
-            "<button type='button' class='task-modal-close' data-task-modal-close='1' aria-label='关闭弹窗'>x</button>"
+            "<button type='button' class='task-modal-close icon-button' data-task-modal-close='1' "
+            "aria-label='关闭弹窗' title='关闭'><i data-lucide='x' aria-hidden='true'></i></button>"
             "</div>"
             f"<div class='task-modal-body'>{body}</div>"
             "</div>"
@@ -89,14 +116,17 @@ class TaskFormsMixin:
         options = "".join(
             self._task_option(item)
             for item in list(payload.get("tasks", []) or [])
-            if str(item.get("task_id", "") or "").strip() and not bool(item.get("archived") or item.get("hidden"))
+            if str(item.get("task_id", "") or "").strip()
+            and not bool(item.get("archived") or item.get("hidden"))
         )
         return (
             "<article class='card stack task-delete-boundary-card'>"
             "<h3>归档任务</h3>"
             "<p>这里执行的是软删除：任务会从默认任务列表隐藏，Run、监控快照、报告和准入证据不会被物理删除。</p>"
             f"<form method='post' action='{escape(self._actor_scoped_path('/tasks/actions/archive-task', current_actor=current_actor), quote=True)}' class='stack'>"
-            "<label>任务<select name='task_id' required>" + (options or "<option value=''>当前没有可归档任务</option>") + "</select></label>"
+            "<label>任务<select name='task_id' required>"
+            + (options or "<option value=''>当前没有可归档任务</option>")
+            + "</select></label>"
             "<label>归档原因<textarea name='reason' rows='2' placeholder='例如 临时调试任务已结束，隐藏避免干扰列表。'></textarea></label>"
             "<div class='notice warning'>归档会记录服务端解析身份、request_id、session_id、audit_event_id，并投递 task.archived outbox 事件；不会删除任何历史产物。</div>"
             "<div class='form-actions'><button type='submit'>归档并隐藏</button></div>"
@@ -114,7 +144,9 @@ class TaskFormsMixin:
             list(payload.get("schedulable_devices", []) or []),
             allow_empty=True,
         )
-        metric_selector = self._task_metric_selector(default_selected=tuple(template_schema["metrics"]["default"]))
+        metric_selector = self._task_metric_selector(
+            default_selected=tuple(template_schema["metrics"]["default"])
+        )
         return (
             "<article class='card stack task-create-card'>"
             "<h3>创建任务 <span class='heading-hint'>定义要测什么 App、用什么模板、可选哪些设备。</span></h3>"
@@ -146,8 +178,8 @@ class TaskFormsMixin:
             "<div class='task-form-section-title'>参数表单</div>"
             "<div class='form-grid-three task-params-grid'>"
             f"{self._task_params_builder(managed_apks=list(payload.get('managed_apks', []) or []), upload_url=self._actor_scoped_path('/tasks/actions/upload-apk', current_actor=current_actor), delete_url=self._actor_scoped_path('/tasks/actions/delete-apk', current_actor=current_actor))}"
-            f"{self._json_textarea_with_help('task_params(JSON)', 'task_params', '例如 {\"loop_count\": 10}', self._task_params_help())}"
-            f"{self._json_textarea_with_help('metadata(JSON)', 'metadata', '例如 {\"source\":\"web\"}', self._metadata_help())}"
+            f"{self._json_textarea_with_help('task_params(JSON)', 'task_params', '例如 {"loop_count": 10}', self._task_params_help())}"
+            f"{self._json_textarea_with_help('metadata(JSON)', 'metadata', '例如 {"source":"web"}', self._metadata_help())}"
             "</div>"
             "</section>"
             "<div class='form-actions'><button type='submit'>创建任务</button></div>"
@@ -162,16 +194,36 @@ class TaskFormsMixin:
         selected_task_name = str(defaults.get("task_name", "") or "")
         selected_package_name = str(defaults.get("package_name", "") or "")
         selected_runtime_hours = max(int(defaults.get("runtime_hours", 12) or 12), 1)
-        selected_interval_minutes = max(int(defaults.get("interval_minutes", 60) or 60), 1)
+        selected_interval_minutes = max(
+            int(defaults.get("interval_minutes", 60) or 60), 1
+        )
         selected_retry_count = max(int(defaults.get("retry_count", 1) or 1), 0)
-        selected_device_count = max(int(defaults.get("desired_device_count", 1) or 1), 1)
-        selected_failure_threshold = max(int(defaults.get("failure_threshold", 3) or 3), 1)
-        selected_rotation_strategy = str(defaults.get("rotation_strategy", "") or "round_robin")
-        selected_rotation_advance_policy = str(defaults.get("rotation_advance_policy", "") or "every_round")
+        selected_device_count = max(
+            int(defaults.get("desired_device_count", 1) or 1), 1
+        )
+        selected_failure_threshold = max(
+            int(defaults.get("failure_threshold", 3) or 3), 1
+        )
+        selected_rotation_strategy = str(
+            defaults.get("rotation_strategy", "") or "round_robin"
+        )
+        selected_rotation_advance_policy = str(
+            defaults.get("rotation_advance_policy", "") or "every_round"
+        )
         selected_start_now = str(defaults.get("start_now", "1") or "1")
-        selected_monitoring_backend = str(defaults.get("monitoring_backend", "") or "default")
-        selected_primary_devices = tuple(str(item) for item in list(defaults.get("primary_device_ids", []) or []) if str(item or "").strip())
-        selected_backup_devices = tuple(str(item) for item in list(defaults.get("backup_device_ids", []) or []) if str(item or "").strip())
+        selected_monitoring_backend = str(
+            defaults.get("monitoring_backend", "") or "default"
+        )
+        selected_primary_devices = tuple(
+            str(item)
+            for item in list(defaults.get("primary_device_ids", []) or [])
+            if str(item or "").strip()
+        )
+        selected_backup_devices = tuple(
+            str(item)
+            for item in list(defaults.get("backup_device_ids", []) or [])
+            if str(item or "").strip()
+        )
         selected_metadata = defaults.get("metadata", {})
         metadata_value = (
             json.dumps(selected_metadata, ensure_ascii=False, indent=2)
@@ -199,7 +251,9 @@ class TaskFormsMixin:
             empty_hint="主设备不可用时才尝试补位",
             selected_values=selected_backup_devices,
         )
-        metric_selector = self._task_metric_selector(default_selected=tuple(template_schema["metrics"]["default"]))
+        metric_selector = self._task_metric_selector(
+            default_selected=tuple(template_schema["metrics"]["default"])
+        )
         template_notice = ""
         if long_run_template_key:
             template_notice = self._notice(
@@ -286,8 +340,8 @@ class TaskFormsMixin:
             "<div class='task-form-section-title'>模板参数</div>"
             "<div class='form-grid-three task-params-grid'>"
             f"{self._task_params_builder(managed_apks=list(payload.get('managed_apks', []) or []), upload_url=self._actor_scoped_path('/tasks/actions/upload-apk', current_actor=current_actor), delete_url=self._actor_scoped_path('/tasks/actions/delete-apk', current_actor=current_actor))}"
-            f"{self._json_textarea_with_help('task_params(JSON)', 'task_params', '例如 {\"event_count\": 5000, \"throttle_ms\": 300}', self._task_params_help())}"
-            f"{self._json_textarea_with_help('metadata(JSON)', 'metadata', '例如 {\"owner_team\":\"android-client\"}', self._metadata_help(), value=metadata_value)}"
+            f"{self._json_textarea_with_help('task_params(JSON)', 'task_params', '例如 {"event_count": 5000, "throttle_ms": 300}', self._task_params_help())}"
+            f"{self._json_textarea_with_help('metadata(JSON)', 'metadata', '例如 {"owner_team":"android-client"}', self._metadata_help(), value=metadata_value)}"
             "</div>"
             "</section>"
             "<div class='form-actions'>"
@@ -313,7 +367,9 @@ class TaskFormsMixin:
             "<h3>创建 Run <span class='heading-hint'>基于某个任务生成一次具体执行批次。</span></h3>"
             f"<form method='post' action='{escape(self._actor_scoped_path('/tasks/actions/create-run', current_actor=current_actor), quote=True)}' class='stack'>"
             "<div class='form-grid-three'>"
-            "<label>任务<select name='task_id' required>" + options + "</select></label>"
+            "<label>任务<select name='task_id' required>"
+            + options
+            + "</select></label>"
             f"{device_selector}"
             "<label>metadata(JSON)<textarea name='metadata' rows='2' placeholder='例如 {\"source\":\"web\"}'></textarea></label>"
             "</div>"
@@ -329,7 +385,9 @@ class TaskFormsMixin:
             for item in list(payload.get("runs", []) or [])
             if str(item.get("run_id", "") or "").strip()
         )
-        selected_backend = str(defaults.get("monitoring_backend", "default") or "default")
+        selected_backend = str(
+            defaults.get("monitoring_backend", "default") or "default"
+        )
         return (
             "<article class='card stack'>"
             "<h3>执行 Run <span class='heading-hint'>真正开始跑，并选择 monitoring backend、并发、重试等执行参数。</span></h3>"
@@ -356,7 +414,16 @@ class TaskFormsMixin:
         created_at = str(item.get("created_at", "") or "").strip().replace("T", " ", 1)
         short_id = task_id[-8:] if len(task_id) > 8 else task_id
         template_label = TaskFormsMixin._task_template_plain_label(template_type)
-        detail_parts = [part for part in [template_label, package_name, f"id:{short_id}", created_at[:16]] if part]
+        detail_parts = [
+            part
+            for part in [
+                template_label,
+                package_name,
+                f"id:{short_id}",
+                created_at[:16],
+            ]
+            if part
+        ]
         label = task_name + (" / " + " / ".join(detail_parts) if detail_parts else "")
         return f"<option value='{escape(task_id, quote=True)}'>{escape(label)}</option>"
 
@@ -421,9 +488,7 @@ class TaskFormsMixin:
                 f"<details{open_attr} class='task-param-builder-section task-param-builder-drawer' "
                 f"data-template-scope='{escape(' '.join(section.template_scopes), quote=True)}'>"
                 f"<summary><strong>{escape(section.title)}</strong><span>{len(section.fields)} 个参数</span></summary>"
-                "<div class='task-param-builder-grid'>"
-                + field_html
-                + "</div>"
+                "<div class='task-param-builder-grid'>" + field_html + "</div>"
                 "</details>"
             )
         return (
@@ -431,9 +496,7 @@ class TaskFormsMixin:
             "<div class='json-field-header'>"
             "<span>参数表单</span>"
             "<span class='meta'>默认只展开通用参数；按需展开当前模板参数，填写后自动生成 task_params(JSON)。</span>"
-            "</div>"
-            + "".join(section_html)
-            + "</div>"
+            "</div>" + "".join(section_html) + "</div>"
         )
 
     @staticmethod
@@ -451,7 +514,11 @@ class TaskFormsMixin:
         escaped_key = escape(key, quote=True)
         escaped_label = escape(label)
         escaped_placeholder = escape(placeholder, quote=True)
-        default_attr = "" if default in (None, "") else f" value='{escape(str(default), quote=True)}'"
+        default_attr = (
+            ""
+            if default in (None, "")
+            else f" value='{escape(str(default), quote=True)}'"
+        )
         if kind == "apk_manager":
             options = "".join(
                 f"<option value='{escape(str(item.get('path', '') or ''), quote=True)}'>"
@@ -473,9 +540,7 @@ class TaskFormsMixin:
                 "<label class='task-apk-select-label'>"
                 "已管理 APK"
                 "<select data-apk-select='1'>"
-                "<option value=''>请选择已上传 APK</option>"
-                + options +
-                "</select>"
+                "<option value=''>请选择已上传 APK</option>" + options + "</select>"
                 "</label>"
                 "<div class='meta' data-apk-manager-status='1'>上传后会加入下拉列表；选择后自动写入下方 apk_path。</div>"
                 "</div>"
@@ -549,7 +614,9 @@ class TaskFormsMixin:
             else:
                 title, items = group
                 templates = ("all",)
-            template_attr = " ".join(str(item) for item in templates if str(item).strip()) or "all"
+            template_attr = (
+                " ".join(str(item) for item in templates if str(item).strip()) or "all"
+            )
             rows = "".join(
                 "<tr>"
                 f"<td class='mono'>{escape(str(key))}</td>"
@@ -560,15 +627,15 @@ class TaskFormsMixin:
             sections.append(
                 f"<div class='json-param-help-section' data-template-scope='{escape(template_attr, quote=True)}'>"
                 f"<strong>{escape(str(title))}</strong>"
-                "<table class='compact-table'><tbody>"
-                + rows
-                + "</tbody></table>"
+                "<table class='compact-table'><tbody>" + rows + "</tbody></table>"
                 "</div>"
             )
         return "".join(sections)
 
     @staticmethod
-    def _task_metric_selector(*, default_selected: Sequence[str] = ("cpu", "memory")) -> str:
+    def _task_metric_selector(
+        *, default_selected: Sequence[str] = ("cpu", "memory")
+    ) -> str:
         selected = {str(item or "").strip().lower() for item in default_selected}
         cards = []
         for value, metric in METRIC_REGISTRY.items():
@@ -607,17 +674,27 @@ class TaskFormsMixin:
         empty_hint: str = "执行时按设备池选择",
         selected_values: Sequence[str] = (),
     ) -> str:
-        selected = {str(item or "").strip() for item in selected_values if str(item or "").strip()}
+        selected = {
+            str(item or "").strip()
+            for item in selected_values
+            if str(item or "").strip()
+        }
         help_text = (
             "可勾选一台或多台；选择“自动调度”则任务不绑定具体设备。"
             if allow_empty
             else "必须勾选至少一台可调度设备。"
         )
-        required_attrs = "" if allow_empty else " data-required-group='1' data-required-message='请至少选择一台设备。'"
+        required_attrs = (
+            ""
+            if allow_empty
+            else " data-required-group='1' data-required-message='请至少选择一台设备。'"
+        )
         if not devices:
             message = "当前没有可调度设备，请先到设备池刷新或连接设备"
             empty_required_attrs = (
-                "" if allow_empty else " data-required-group='1' data-required-message='当前没有可调度设备，请先到设备池刷新或连接设备。'"
+                ""
+                if allow_empty
+                else " data-required-group='1' data-required-message='当前没有可调度设备，请先到设备池刷新或连接设备。'"
             )
             return (
                 f"<div class='device-checkbox-field'{empty_required_attrs}>"
@@ -636,12 +713,19 @@ class TaskFormsMixin:
                 "</label>"
             )
         for item in devices:
-            device_id = str(item.get("device_id", "") or item.get("serial", "") or "").strip()
+            device_id = str(
+                item.get("device_id", "") or item.get("serial", "") or ""
+            ).strip()
             if not device_id:
                 continue
-            model = str(item.get("model", "") or item.get("display_name", "") or "").strip()
+            model = str(
+                item.get("model", "") or item.get("display_name", "") or ""
+            ).strip()
             group_name = str(item.get("group_name", "") or "").strip() or "未分组"
-            team_name = str(item.get("team_name", "") or item.get("team", "") or "").strip() or "未分配"
+            team_name = (
+                str(item.get("team_name", "") or item.get("team", "") or "").strip()
+                or "未分配"
+            )
             checked = " checked" if device_id in selected else ""
             cards.append(
                 "<label class='device-choice-card'>"
@@ -655,9 +739,7 @@ class TaskFormsMixin:
         return (
             f"<div class='device-checkbox-field'{required_attrs}>"
             f"<div class='meta'>{escape(label)}</div>"
-            "<div class='device-choice-grid'>"
-            + "".join(cards)
-            + "</div>"
+            "<div class='device-choice-grid'>" + "".join(cards) + "</div>"
             f"<span class='meta'>{escape(help_text)}</span>"
             "</div>"
         )
@@ -702,4 +784,7 @@ class TaskFormsMixin:
 
     @staticmethod
     def _task_template_definitions() -> tuple[tuple[str, str, str], ...]:
-        return tuple((item.value, item.chinese_name, item.description) for item in list_scenario_definitions())
+        return tuple(
+            (item.value, item.chinese_name, item.description)
+            for item in list_scenario_definitions()
+        )

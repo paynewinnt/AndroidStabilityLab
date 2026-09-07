@@ -32,6 +32,9 @@ env.bak/
 venv.bak/
 .venv/
 
+# Frontend build dependencies
+node_modules/
+
 # PyCharm
 .idea/
 *.iml
@@ -175,6 +178,7 @@ exports/
 *.bak
 config/local/
 config/*.local.json
+*.json.lock
 
 # IDE Config files
 .project
